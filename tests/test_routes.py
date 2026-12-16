@@ -2,21 +2,15 @@
 Account API Service Test Suite
 
 Test cases can be run with the following:
-  nosetests -v --with-spec --spec-color
-  coverage report -m
+  make test
 """
-import os
 import logging
-from service import talisman
 from unittest import TestCase
-from tests.factories import AccountFactory
+from service import talisman
 from service.common import status  # HTTP Status Codes
-from service.models import db, Account, init_db
+from service.models import db, Account
 from service.routes import app
-
-DATABASE_URI = os.getenv(
-    "DATABASE_URI", "postgresql://postgres:postgres@localhost:5432/postgres"
-)
+from tests.factories import AccountFactory
 
 BASE_URL = "/accounts"
 
@@ -33,15 +27,15 @@ class TestAccountService(TestCase):
     def setUpClass(cls):
         """Run once before all tests"""
         app.config["TESTING"] = True
-        app.config["DEBUG"] = False
-        app.config["SQLALCHEMY_DATABASE_URI"] = DATABASE_URI
         app.logger.setLevel(logging.CRITICAL)
         talisman.force_https = False
-        init_db(app)
+        cls.context = app.app_context()
+        cls.context.push()
 
     @classmethod
     def tearDownClass(cls):
-        """Runs once before test suite"""
+        """Runs once after all tests"""
+        cls.context.pop()
 
     def setUp(self):
         """Runs before each test"""
@@ -102,7 +96,9 @@ class TestAccountService(TestCase):
 
         # Make sure location header is set
         location = response.headers.get("Location", None)
-        self.assertIsNotNone(location)
+        self.assertEqual(
+            location, f"http://localhost{BASE_URL}/{response.get_json()['id']}"
+        )
 
         # Check the data is correct
         new_account = response.get_json()
@@ -116,6 +112,22 @@ class TestAccountService(TestCase):
         """It should not Create an Account when sending the wrong data"""
         response = self.client.post(BASE_URL, json={"name": "not enough data"})
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_invalid_date(self):
+        """It should answer 400, not 500, to an invalid join date"""
+        data = AccountFactory().serialize()
+        data["date_joined"] = "31/12/2026"
+        response = self.client.post(BASE_URL, json=data)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_health_is_not_redirected_to_https(self):
+        """It should answer health probes over plain HTTP"""
+        talisman.force_https = True
+        try:
+            self.assertEqual(self.client.get("/health").status_code, 200)
+            self.assertEqual(self.client.get("/").status_code, 302)
+        finally:
+            talisman.force_https = False
 
     def test_unsupported_media_type(self):
         """It should not Create an Account when sending the wrong media type"""
@@ -146,7 +158,6 @@ class TestAccountService(TestCase):
         """It should Update an existing account"""
         test_account = AccountFactory()
         resp = self.client.post(BASE_URL, json=test_account.serialize())
-        print(resp.get_json())
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
 
         new_account = resp.get_json()
@@ -159,7 +170,6 @@ class TestAccountService(TestCase):
     def test_update_non_existing_account(self):
         """It should not Update an existing account"""
         test_account = AccountFactory()
-        print(test_account.serialize())
         resp = self.client.put(f"{BASE_URL}/42", json=test_account.serialize())
         self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND)
 

@@ -4,16 +4,10 @@ Test cases for Account Model
 """
 import logging
 import unittest
-import os
 from datetime import date
 from service import app
 from service.models import Account, DataValidationError, db
 from tests.factories import AccountFactory
-
-DATABASE_URI = os.getenv(
-    "DATABASE_URI", "postgresql://postgres:postgres@localhost:5432/postgres"
-)
-
 
 ######################################################################
 #  Account   M O D E L   T E S T   C A S E S
@@ -25,14 +19,14 @@ class TestAccount(unittest.TestCase):
     def setUpClass(cls):
         """This runs once before the entire test suite"""
         app.config["TESTING"] = True
-        app.config["DEBUG"] = False
-        app.config["SQLALCHEMY_DATABASE_URI"] = DATABASE_URI
         app.logger.setLevel(logging.CRITICAL)
-        Account.init_db(app)
+        cls.context = app.app_context()
+        cls.context.push()
 
     @classmethod
     def tearDownClass(cls):
         """This runs once after the entire test suite"""
+        cls.context.pop()
 
     def setUp(self):
         """This runs before each test"""
@@ -154,7 +148,8 @@ class TestAccount(unittest.TestCase):
         self.assertEqual(serial_account["phone_number"], account.phone_number)
         self.assertEqual(serial_account["date_joined"], str(account.date_joined))
 
-    def test_deserialize_date_to_todya_if_not_provided(self):
+    def test_deserialize_date_to_today_if_not_provided(self):
+        """It should use today when no join date is given"""
         account = AccountFactory()
         serial_account = account.serialize()
         serial_account['date_joined'] = None
@@ -174,6 +169,16 @@ class TestAccount(unittest.TestCase):
         self.assertEqual(new_account.address, account.address)
         self.assertEqual(new_account.phone_number, account.phone_number)
         self.assertEqual(new_account.date_joined, account.date_joined)
+
+    def test_default_join_date_is_computed_per_account(self):
+        """It should compute the default join date at insert, not at import"""
+        self.assertTrue(Account.__table__.c.date_joined.default.is_callable)
+
+    def test_deserialize_with_invalid_date(self):
+        """It should not Deserialize an account with an invalid date"""
+        data = AccountFactory().serialize()
+        data["date_joined"] = "not-a-date"
+        self.assertRaises(DataValidationError, Account().deserialize, data)
 
     def test_deserialize_with_key_error(self):
         """It should not Deserialize an account with a KeyError"""
