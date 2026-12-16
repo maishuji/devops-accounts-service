@@ -1,96 +1,46 @@
-#
-# This pipeline needs the following tasks from Tekton Hub
-#   - git-clone
-#   - flake8
-#
----
-apiVersion: tekton.dev/v1beta1
+apiVersion: tekton.dev/v1
 kind: Pipeline
-metadata:  
-  name: cd-pipeline
+metadata:
+  name: accounts-cd
 spec:
-  workspaces:
-    - name: pipeline-workspace
   params:
     - name: repo-url
     - name: branch
       default: main
-    - name: build-image
+    - name: image
+    - name: registry-tls-verify
+      default: "true"
+  workspaces:
+    - name: source
   tasks:
-    - name: init
-      workspaces:
-        - name: source
-          workspace: pipeline-workspace          
-      taskRef:
-        name: cleanup
-
     - name: clone
-      workspaces:
-        - name: output
-          workspace: pipeline-workspace          
-      taskRef:
-        name: git-clone
+      taskRef: {name: clone}
       params:
-      - name: url
-        value: $(params.repo-url)
-      - name: revision
-        value: $(params.branch)
-      runAfter:
-        - init
+        - {name: repo-url, value: $(params.repo-url)}
+        - {name: branch, value: $(params.branch)}
+      workspaces: [{name: source, workspace: source}]
     - name: lint
-      workspaces:
-        - name: source
-          workspace: pipeline-workspace
-      taskRef:
-        name: flake8
+      runAfter: [clone]
+      taskRef: {name: check}
       params:
-      - name: image
-        value: "python:3.9-slim"
-      - name: args
-        value: ["--count","--max-complexity=10","--max-line-length=127","--statistics"]
-      runAfter:
-        - clone
-    - name: tests
-      workspaces:
-        - name: source
-          workspace: pipeline-workspace
-      taskRef:
-        name: nose
+        - {name: command, value: ruff check --no-cache .}
+      workspaces: [{name: source, workspace: source}]
+    - name: test
+      runAfter: [clone]
+      taskRef: {name: check}
       params:
-      - name: database_uri
-        value: "sqlite:///test.db"
-      - name: args
-        value: "-v --with-spec --spec-color"
-      runAfter:
-        - clone
+        - {name: command, value: pytest -p no:cacheprovider}
+      workspaces: [{name: source, workspace: source}]
     - name: build
-      workspaces:
-        - name: source
-          workspace: pipeline-workspace
-      taskRef:
-        name: buildah
-        kind: ClusterTask
+      runAfter: [lint, test]
+      taskRef: {name: build}
       params:
-      - name: IMAGE
-        value: "$(params.build-image)"
-      runAfter:
-        - tests
-        - lint
+        - {name: image, value: $(params.image)}
+        - {name: tls-verify, value: $(params.registry-tls-verify)}
+      workspaces: [{name: source, workspace: source}]
     - name: deploy
-      workspaces:
-        - name: manifest-dir
-          workspace: pipeline-workspace
-      taskRef:
-        name: openshift-client
-        kind: ClusterTask
+      runAfter: [build]
+      taskRef: {name: deploy}
       params:
-      - name: SCRIPT
-        value: |
-          echo "Updating manifest..."
-          sed -i "s|IMAGE_NAME_HERE|$(params.build-image)|g" deploy/deployment.yaml
-          cat deploy/deployment.yaml
-          echo "Deploying to OpenShift..."
-          oc apply -f deploy/
-          oc get pods -l app=accounts
-      runAfter:
-        - build
+        - {name: image, value: $(params.image)}
+      workspaces: [{name: source, workspace: source}]

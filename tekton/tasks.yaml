@@ -1,86 +1,96 @@
----
-apiVersion: tekton.dev/v1beta1
+# The pipeline only uses these tasks: nothing to install from a catalog.
+apiVersion: tekton.dev/v1
 kind: Task
 metadata:
-  name: echo
+  name: clone
 spec:
-  description: This task will echo the message.
+  description: Clone a branch of a Git repository into the workspace.
   params:
-    - name: message
-      description: The message to echo
-      type: string
-  steps:
-    - name: echo-message
-      image: alpine:3
-      command: [/bin/echo]
-      args: ["$(params.message)"]
----
-apiVersion: tekton.dev/v1beta1
-kind: Task
-metadata:
-  name: cleanup
-spec:
-  description: This task will clean up a workspace by deleting all of the files.
+    - name: repo-url
+    - name: branch
   workspaces:
     - name: source
   steps:
-    - name: remove
-      image: alpine:3
-      env:
-        - name: WORKSPACE_SOURCE_PATH
-          value: $(workspaces.source.path)
+    - name: clone
+      image: alpine/git:2.49.1
       workingDir: $(workspaces.source.path)
-      securityContext:
-        runAsNonRoot: false
-        runAsUser: 0
+      env:
+        - {name: REPO_URL, value: $(params.repo-url)}
+        - {name: BRANCH, value: $(params.branch)}
       script: |
-        #!/usr/bin/env sh
+        #!/bin/sh
         set -eu
-        echo "Removing all files from ${WORKSPACE_SOURCE_PATH} ..."
-        # Delete any existing contents of the directory if it exists.
-        #
-        # We don't just "rm -rf ${WORKSPACE_SOURCE_PATH}" because ${WORKSPACE_SOURCE_PATH} might be "/"
-        # or the root of a mounted volume.
-        if [ -d "${WORKSPACE_SOURCE_PATH}" ] ; then
-          # Delete non-hidden files and directories
-          rm -rf "${WORKSPACE_SOURCE_PATH:?}"/*
-          # Delete files and directories starting with . but excluding ..
-          rm -rf "${WORKSPACE_SOURCE_PATH}"/.[!.]*
-          # Delete files and directories starting with .. plus any other character
-          rm -rf "${WORKSPACE_SOURCE_PATH}"/..?*
-        fi
+        git clone --depth 1 --branch "$BRANCH" -- "$REPO_URL" app
+        git -C app log -1 --oneline
 ---
-apiVersion: tekton.dev/v1beta1
+apiVersion: tekton.dev/v1
 kind: Task
 metadata:
-  name: nose
+  name: check
 spec:
-  description: This task will run nosetests on the provided input.
+  description: Run a command with the development dependencies installed.
+  params:
+    - name: command
   workspaces:
     - name: source
-  params:
-    - name: args
-      description: Arguments to pass to nose
-      type: string
-      default: "-v"
-    - name: database_uri
-      description: Database connection string
-      type: string
-      default: "sqlite:///test.db"
   steps:
-    - name: nosetests
-      image: python:3.9-slim
-      workingDir: $(workspaces.source.path)
+    - name: run
+      image: python:3.13-slim
+      workingDir: $(workspaces.source.path)/app
       env:
-        - name: DATABASE_URI
-          value: $(params.database_uri)
+        - {name: DATABASE_URI, value: "sqlite:////tmp/test.db"}
+        - {name: COVERAGE_FILE, value: /tmp/.coverage}
+        - {name: CHECK_COMMAND, value: $(params.command)}
       script: |
-        #!/bin/bash
-        set -e
-
-        echo "***** Installing dependencies *****"
-        python -m pip install --upgrade pip wheel
-        pip install -qr requirements.txt
-
-        echo "***** Running nosetests with: $(params.args)"
-        nosetests $(params.args)
+        #!/bin/sh
+        set -eu
+        pip install --quiet --root-user-action=ignore -r requirements-dev.txt
+        sh -c "$CHECK_COMMAND"
+---
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: build
+spec:
+  description: Build the image with Buildah and push it to a registry.
+  params:
+    - name: image
+    - name: tls-verify
+      default: "true"
+  workspaces:
+    - name: source
+  steps:
+    - name: build-and-push
+      image: quay.io/buildah/stable:v1.41
+      workingDir: $(workspaces.source.path)/app
+      securityContext:
+        privileged: true
+      env:
+        - {name: IMAGE, value: $(params.image)}
+        - {name: TLS_VERIFY, value: $(params.tls-verify)}
+      script: |
+        #!/bin/sh
+        set -eu
+        buildah --storage-driver=vfs build --tag "$IMAGE" .
+        buildah --storage-driver=vfs push --tls-verify="$TLS_VERIFY" "$IMAGE"
+---
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: deploy
+spec:
+  description: Deploy the image and wait for the rollout.
+  params:
+    - name: image
+  workspaces:
+    - name: source
+  steps:
+    - name: apply
+      image: alpine/k8s:1.35.0
+      workingDir: $(workspaces.source.path)/app
+      env:
+        - {name: IMAGE, value: $(params.image)}
+      script: |
+        #!/bin/sh
+        set -eu
+        ./deploy/deploy.sh "$IMAGE"

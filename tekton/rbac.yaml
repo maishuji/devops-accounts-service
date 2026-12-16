@@ -1,0 +1,29 @@
+# Lets the pipeline manage deployments and services in its own namespace only.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: accounts-cd
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: accounts-cd
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch, create, patch]
+  - apiGroups: [""]
+    resources: [services]
+    verbs: [get, create, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: accounts-cd
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: accounts-cd
+subjects:
+  - kind: ServiceAccount
+    name: accounts-cd

@@ -1,0 +1,24 @@
+# Edit the parameters, then: kubectl create -f tekton/run.yaml
+# Use a new image tag for each run, otherwise Kubernetes sees no change to roll out.
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  generateName: accounts-cd-
+spec:
+  pipelineRef:
+    name: accounts-cd
+  taskRunTemplate:
+    serviceAccountName: accounts-cd
+  params:
+    - name: repo-url
+      value: https://github.com/maishuji/devops-accounts-service.git
+    - name: image
+      value: registry.example.com/accounts:v1
+  workspaces:
+    - name: source
+      volumeClaimTemplate:
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 1Gi
