@@ -89,6 +89,7 @@ flowchart TB
   subgraph CI [GitHub Actions]
     direction LR
     dev([Pull request or<br/>push to main]) --> A[ruff and pytest<br/>with PostgreSQL] --> B[docker build] --> C[deploy to a<br/>temporary kind cluster] --> D[smoke test]
+    D -- "main only" --> P[(GHCR<br/>image:commit)]
   end
   subgraph CD [Tekton, inside a Kubernetes cluster]
     direction LR
@@ -98,7 +99,9 @@ flowchart TB
   CI ~~~ CD
 ```
 
-GitHub Actions checks each change; Tekton runs the same steps inside a
+GitHub Actions checks each change. On `main`, the image that passed the
+smoke test is published to GitHub Container Registry, tagged with its commit
+([ADR 0005](docs/adr/0005-publish-images-to-ghcr.md)). Tekton runs the same steps inside a
 cluster and deploys there. Every Tekton task runs in its own pod and shares the
 cloned code through a workspace volume. Both paths, and a local deployment, use
 the same `deploy/deploy.sh`. The Tekton pipeline is started by hand for now;
@@ -143,6 +146,18 @@ kubectl apply -f tekton/rbac.yaml -f tekton/tasks.yaml -f tekton/pipeline.yaml
 kubectl create -f tekton/run.yaml
 ```
 
+## Container images
+
+Each commit on `main` is published as
+`ghcr.io/maishuji/devops-accounts-service:<full commit SHA>`. There is no
+`latest` tag: a deployment always names the exact commit it runs. While the
+repository is private, pulling needs a GitHub token with `read:packages`:
+
+```bash
+echo "$TOKEN" | docker login ghcr.io -u <github-user> --password-stdin
+docker pull ghcr.io/maishuji/devops-accounts-service:<commit>
+```
+
 ## Design choices
 
 - **Health checks stay on HTTP.** The API redirects HTTP to HTTPS, but
@@ -182,9 +197,11 @@ technical choice in an [architecture decision record](docs/adr/).
 | **Coverage** | Share of the code executed by the tests (94% here) |
 | **Deployment** | Kubernetes object that keeps a given number of identical pods running and replaces them during updates |
 | **Flask** | Lightweight Python web framework used for the REST API |
+| **GHCR** | GitHub Container Registry: GitHub's registry for container images, at `ghcr.io` |
 | **GitHub Actions** | GitHub's automation service; runs the CI workflow in `.github/workflows` |
 | **Gunicorn** | Production server that runs the Flask app and handles HTTP connections |
 | **kind** | "Kubernetes in Docker": a throwaway cluster made of containers, used by the CI |
+| **Image tag** | Name of one version of an image, after the colon; here the full commit SHA |
 | **Kubernetes** | Platform that runs containers on a cluster of machines, restarts them and spreads traffic |
 | **Lint** | Static check of the code for errors and style issues, done here with ruff |
 | **Manifest** | YAML file describing a Kubernetes object, in `deploy/` and `tekton/` |

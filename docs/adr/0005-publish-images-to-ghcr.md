@@ -1,7 +1,7 @@
 # ADR 0005: Publish images to GitHub Container Registry, tagged by commit
 
-- **Status:** Proposed
-- **Date:** 2026-12-19
+- **Status:** Accepted
+- **Date:** 2026-12-19 (proposed), 2026-12-19 (accepted)
 - **PRD:** [0001](../prd/0001-continuous-delivery.md), F1
 
 ## Context
@@ -34,3 +34,28 @@ changes once published.
 - **Semantic version tags:** meaningful for libraries, but this service has no
   public release cycle; a SHA is unambiguous and automatic.
 - **`latest` tag:** the running version would depend on when a pod restarted.
+
+## Implementation
+
+Pull request: "ci: publish tested images to GHCR (ADR 0005)".
+
+- **Same image as tested.** The `deploy` job builds the image, deploys it
+  to the temporary kind cluster and runs the smoke test. It then saves that
+  image as a workflow artifact. The `publish` job loads it, so the published
+  image is byte for byte the one that passed the smoke test, not a rebuild.
+- **Traceability.** The image carries the standard OCI labels `source`
+  (which also links the package to this repository on GitHub), `licenses`
+  and `revision`. The `publish` job checks that `revision` equals the commit
+  being published before pushing.
+- **Least privilege.** The workflow defaults to read-only access. Only the
+  `publish` job gets `packages: write`, and it logs in with the workflow's
+  own token; no registry credential is stored.
+- **No overwrite.** If the tag already exists, for example when a run is
+  retried, the job leaves it untouched and says so in the run summary.
+- **Pull requests** run the `publish` job up to the push: the artifact is
+  loaded, tagged and its revision checked, but nothing is pushed.
+
+Tested on the pull request: lint, unit tests, deployment and smoke test on
+kind, and the `publish` job without the push. The push itself only runs on
+`main`; it is checked on the first run after merge.
+
