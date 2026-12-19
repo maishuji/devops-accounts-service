@@ -11,7 +11,7 @@
 | [0007](0007-gitops-with-argo-cd.md) | Deploy with GitOps using Argo CD | Proposed |
 | [0008](0008-secrets-outside-git.md) | Create secrets at bootstrap, outside Git | Proposed |
 | [0009](0009-promote-by-pull-request.md) | Update `dev` automatically, promote to `prod` by pull request | Proposed |
-| [0010](0010-image-scanning-and-sbom.md) | Scan images with Trivy and publish an SBOM; defer signing | Proposed |
+| [0010](0010-image-scanning-and-sbom.md) | Scan images with Trivy and attach an SBOM; defer signing | Accepted |
 | [0011](0011-tekton-after-gitops.md) | Turn Tekton into an in-cluster check pipeline | Proposed, needs a decision |
 
 Format: context, decision, consequences, alternatives considered. A
