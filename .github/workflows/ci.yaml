@@ -38,6 +38,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       IMAGE: accounts:ci
+      REVISION: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v7
       - run: make build
@@ -51,3 +52,47 @@ jobs:
         run: |
           kubectl get pods
           kubectl logs -l app=accounts --tail=50 --prefix
+      # Keep the exact image that passed the smoke test, for the publish job.
+      - run: docker save "$IMAGE" | gzip > image.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: image
+          path: image.tar.gz
+          retention-days: 1
+
+  publish:
+    name: publish to GHCR
+    needs: deploy
+    runs-on: ubuntu-latest
+    # Only this job can write packages (ADR 0005).
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TESTED: accounts:ci
+      TARGET: ghcr.io/${{ github.repository }}:${{ github.sha }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: image
+      - name: Load the tested image
+        run: |
+          gunzip -c image.tar.gz | docker load
+          docker tag "$TESTED" "$TARGET"
+          docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$TARGET" \
+            | grep -qx "$GITHUB_SHA"
+      - uses: docker/login-action@v4
+        if: github.event_name == 'push'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push, unless this commit was already published
+        if: github.event_name == 'push'
+        run: |
+          if docker manifest inspect "$TARGET" >/dev/null 2>&1; then
+            echo "::notice::$TARGET already exists, not overwritten"
+          else
+            docker push "$TARGET"
+            echo "::notice::Published $TARGET"
+          fi

@@ -1,4 +1,5 @@
 IMAGE ?= accounts:local
+REVISION ?= $(shell git rev-parse HEAD 2>/dev/null || echo unknown)
 DATABASE_URI ?= postgresql+psycopg://postgres:postgres@localhost:5432/postgres
 export DATABASE_URI
 
@@ -27,7 +28,7 @@ run: ## Run the service on http://localhost:8080
 	uv run gunicorn --bind=127.0.0.1:8080 --log-level=info service:app
 
 build: ## Build the container image
-	docker build -t $(IMAGE) .
+	docker build --label org.opencontainers.image.revision=$(REVISION) -t $(IMAGE) .
 
 secret: ## Create the database secret with a random password
 	kubectl create secret generic postgresql \
