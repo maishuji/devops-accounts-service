@@ -69,8 +69,8 @@ Pull request: "ci: scan images and attach an SBOM (ADR 0010)".
   dependency install and removes `pip`. The image went from 215 MB to
   175 MB, and the only remaining findings are Debian packages without a fix.
 
-Tested before merge: the three scan steps on the built image (report,
-passing gate, 637-package SPDX SBOM); the gate failing with exit code 1 on
+Tested before merge: the three scan steps on the built image, locally and
+on the pull request (report, passing gate, SPDX SBOM listing 104 packages); the gate failing with exit code 1 on
 an older image with a fixable critical issue (zlib, CVE-2022-37434); ORAS
 attaching the SBOM to an image in a local registry and finding it again with
 `oras discover`; the new Dockerfile built with Docker and with Buildah. The
