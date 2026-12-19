@@ -35,6 +35,10 @@ such as BuildKit attestations, does not survive that path.
   visible in the scan report.
 - The SBOM describes exactly the published image, because both come from the
   same archive.
+  One rare exception: if attaching fails and the whole workflow is then
+  re-run, the image is rebuilt, and the SBOM attached by that run describes
+  the rebuild. It can differ from the published image only if the base image
+  changed in between.
 - Until signing is added, the cluster cannot verify an image's origin.
 
 ## Alternatives considered
