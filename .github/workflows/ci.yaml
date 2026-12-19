@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    # Also fail when a command inside a pipe fails (-o pipefail).
+    shell: bash
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -59,6 +64,8 @@ jobs:
           name: image
           path: image.tar.gz
           retention-days: 1
+          if-no-files-found: error
+          overwrite: true  # a re-run of this job replaces its own artifact
 
   publish:
     name: publish to GHCR
@@ -90,9 +97,14 @@ jobs:
       - name: Push, unless this commit was already published
         if: github.event_name == 'push'
         run: |
-          if docker manifest inspect "$TARGET" >/dev/null 2>&1; then
+          # Push only when the registry clearly answers "not found"; any other
+          # error stops the job, so a published tag is never replaced by mistake.
+          if output=$(docker manifest inspect "$TARGET" 2>&1); then
             echo "::notice::$TARGET already exists, not overwritten"
-          else
+          elif grep -qiE 'no such manifest|manifest unknown|name unknown' <<<"$output"; then
             docker push "$TARGET"
             echo "::notice::Published $TARGET"
+          else
+            echo "::error::Cannot tell whether $TARGET exists: $output"
+            exit 1
           fi
