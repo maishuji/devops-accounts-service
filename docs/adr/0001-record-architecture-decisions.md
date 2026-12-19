@@ -13,13 +13,15 @@ the same discussions come back.
 
 Each significant decision gets a short Markdown file in `docs/adr/`, numbered
 in order, with its context, the decision, its consequences and the
-alternatives considered. A decision starts as **Proposed**, becomes
-**Accepted** when its pull request is merged, and is never edited afterwards:
-a later ADR marks it **Superseded**. Product needs are described first in a
+alternatives considered. A decision starts as **Proposed**. It becomes
+**Accepted** in the pull request that implements it, which adds an
+**Implementation** section describing what was built and how it was tested.
+After that it is not edited, except to mark it **Superseded** by a later ADR. Product needs are described first in a
 PRD in `docs/prd/`.
 
 ## Consequences
 
+- Each pull request is small and tied to one decision.
 - Reviewers can discuss a decision before code depends on it.
 - New contributors can learn why the project looks the way it does.
 - Writing an ADR takes time, so small or easily reversed choices do not get one.

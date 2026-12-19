@@ -76,15 +76,20 @@ runs where.
 
 ## Milestones
 
-Each milestone is one pull request, tested before merge.
+Each milestone implements one ADR in one pull request, tested before merge.
+That pull request marks the ADR as accepted and documents how it was
+implemented.
 
-1. **Images:** build and push to GHCR, Trivy scan, SBOM (F1 to F3).
-2. **Environments:** Kustomize base and overlays; CI and Tekton deploy
-   through Kustomize (F4).
-3. **GitOps:** Argo CD bootstrap, Applications for `dev` and `prod`, smoke
-   test hook (F5, F8, F9).
-4. **Promotion:** automatic `dev` update and promotion workflow (F6, F7).
-5. **Maintenance:** Dependabot (F10).
+| Step | ADR | Delivers |
+|---|---|---|
+| 1 | [0005](../adr/0005-publish-images-to-ghcr.md) Images on GHCR | F1 |
+| 2 | [0010](../adr/0010-image-scanning-and-sbom.md) Scan and SBOM | F2, F3 |
+| 3 | [0006](../adr/0006-kustomize-overlays.md) Kustomize overlays | F4 |
+| 4 | [0008](../adr/0008-secrets-outside-git.md) Secrets and bootstrap | F9 (cluster and secrets) |
+| 5 | [0007](../adr/0007-gitops-with-argo-cd.md) Argo CD | F5, F8, F9 (Argo CD) |
+| 6 | [0009](../adr/0009-promote-by-pull-request.md) Promotion | F6, F7 |
+| 7 | [0011](../adr/0011-tekton-after-gitops.md) Role of Tekton | open question 1 |
+| 8 | No ADR: Dependabot configuration | F10 |
 
 ## Risks and constraints
 
