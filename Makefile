@@ -12,7 +12,7 @@ install: ## Install the dependencies with uv
 	uv sync --locked
 
 db: ## Start a local PostgreSQL container
-	docker run -d --rm --name accounts-db -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD=postgres postgres:17-alpine
+	docker run -d --rm --name accounts-db -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD=postgres postgres:19-alpine
 
 dbrm: ## Stop the local PostgreSQL container
 	docker stop accounts-db

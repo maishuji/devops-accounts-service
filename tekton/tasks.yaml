@@ -12,7 +12,7 @@ spec:
     - name: source
   steps:
     - name: clone
-      image: alpine/git:2.49.1
+      image: alpine/git:2.56.1
       workingDir: $(workspaces.source.path)
       env:
         - {name: REPO_URL, value: $(params.repo-url)}
@@ -63,7 +63,7 @@ spec:
     - name: source
   steps:
     - name: build-and-push
-      image: quay.io/buildah/stable:v1.41
+      image: quay.io/buildah/stable:v1.46.1
       workingDir: $(workspaces.source.path)/app
       securityContext:
         privileged: true
@@ -88,7 +88,7 @@ spec:
     - name: source
   steps:
     - name: apply
-      image: alpine/k8s:1.35.0
+      image: alpine/k8s:1.36.8
       workingDir: $(workspaces.source.path)/app
       env:
         - {name: IMAGE, value: $(params.image)}
