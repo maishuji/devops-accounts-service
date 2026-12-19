@@ -6,7 +6,7 @@
 | [0002](0002-manage-python-with-uv.md) | Manage Python and dependencies with uv | Accepted (retroactive) |
 | [0003](0003-health-checks-over-http.md) | Keep health checks on plain HTTP | Accepted (retroactive) |
 | [0004](0004-self-contained-tekton-tasks.md) | Keep Tekton tasks in the repository | Accepted (retroactive) |
-| [0005](0005-publish-images-to-ghcr.md) | Publish images to GitHub Container Registry, tagged by commit | Proposed |
+| [0005](0005-publish-images-to-ghcr.md) | Publish images to GitHub Container Registry, tagged by commit | Accepted |
 | [0006](0006-kustomize-overlays.md) | Describe environments with Kustomize overlays | Proposed |
 | [0007](0007-gitops-with-argo-cd.md) | Deploy with GitOps using Argo CD | Proposed |
 | [0008](0008-secrets-outside-git.md) | Create secrets at bootstrap, outside Git | Proposed |
