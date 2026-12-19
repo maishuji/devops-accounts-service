@@ -113,3 +113,6 @@ ENV/
 # Tool caches
 .pytest_cache/
 .ruff_cache/
+
+# CI scan cache
+.trivy-cache/
