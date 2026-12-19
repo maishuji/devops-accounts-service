@@ -99,9 +99,11 @@ jobs:
         run: |
           # Push only when the registry clearly answers "not found"; any other
           # error stops the job, so a published tag is never replaced by mistake.
+          # GHCR answers "denied" while the package does not exist yet; if it
+          # were a real permission problem, the push would be refused too.
           if output=$(docker manifest inspect "$TARGET" 2>&1); then
             echo "::notice::$TARGET already exists, not overwritten"
-          elif grep -qiE 'no such manifest|manifest unknown|name unknown' <<<"$output"; then
+          elif grep -qiE 'no such manifest|manifest unknown|name unknown|denied' <<<"$output"; then
             docker push "$TARGET"
             echo "::notice::Published $TARGET"
           else
