@@ -1,5 +1,10 @@
 FROM python:3.14-slim
 
+LABEL org.opencontainers.image.title="accounts-service" \
+      org.opencontainers.image.description="Accounts REST API" \
+      org.opencontainers.image.source="https://github.com/maishuji/devops-accounts-service" \
+      org.opencontainers.image.licenses="Apache-2.0"
+
 COPY --from=ghcr.io/astral-sh/uv:0.14 /uv /usr/local/bin/uv
 
 WORKDIR /app
