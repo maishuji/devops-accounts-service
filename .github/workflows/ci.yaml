@@ -94,10 +94,13 @@ jobs:
           docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$TARGET" \
             | grep -qx "$GITHUB_SHA"
       # ADR 0010: scan and describe the exact image that will be published.
+      # The vulnerability database changes daily, so the cache is saved once a day.
+      - id: day
+        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v6
         with:
           path: .trivy-cache
-          key: trivy-db-${{ github.run_id }}
+          key: trivy-db-${{ steps.day.outputs.date }}
           restore-keys: trivy-db-
       - name: Scan for vulnerabilities (report)
         run: |
@@ -133,7 +136,6 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Push, unless this commit was already published
-        id: push
         if: github.event_name == 'push'
         run: |
           # Push only when the registry clearly answers "not found"; any other
@@ -144,21 +146,28 @@ jobs:
             echo "::notice::$TARGET already exists, not overwritten"
           elif grep -qiE 'no such manifest|manifest unknown|name unknown|denied' <<<"$output"; then
             docker push "$TARGET"
-            echo "pushed=true" >> "$GITHUB_OUTPUT"
             echo "::notice::Published $TARGET"
           else
             echo "::error::Cannot tell whether $TARGET exists: $output"
             exit 1
           fi
       - uses: oras-project/setup-oras@v2
-        if: steps.push.outputs.pushed == 'true'
+        if: github.event_name == 'push'
         with:
           version: 1.5.0
-      - name: Attach the SBOM to the published image
-        if: steps.push.outputs.pushed == 'true'
+      - name: Attach the SBOM, unless the image already has one
+        if: github.event_name == 'push'
         run: |
-          # Attach to the digest, so the SBOM refers to this exact image.
-          digest=$(docker inspect --format '{{ index .RepoDigests 0 }}' "$TARGET")
-          oras attach --artifact-type application/spdx+json "$digest" \
-            sbom.spdx.json:application/spdx+json
-          echo "::notice::SBOM attached to $digest"
+          # Ask the registry for the digest, so the SBOM refers to the exact
+          # published image. Checking for an existing SBOM makes a re-run
+          # repair a failed attachment without adding duplicates.
+          ref="${TARGET%:*}@$(oras resolve "$TARGET")"
+          count=$(oras discover --artifact-type application/spdx+json --format json "$ref" \
+            | jq '.referrers | length')
+          if [ "$count" -gt 0 ]; then
+            echo "::notice::$ref already has an SBOM"
+          else
+            oras attach --artifact-type application/spdx+json "$ref" \
+              sbom.spdx.json:application/spdx+json
+            echo "::notice::SBOM attached to $ref"
+          fi
