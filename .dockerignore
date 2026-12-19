@@ -1,0 +1,7 @@
+.git
+.github
+.venv
+deploy
+tekton
+tests
+**/__pycache__

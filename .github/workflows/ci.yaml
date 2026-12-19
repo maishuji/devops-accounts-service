@@ -1,0 +1,53 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:19-alpine
+        ports: ["5432:5432"]
+        env:
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "0.14"
+          enable-cache: true
+      - run: make install
+      - run: make lint
+      - run: make test
+
+  deploy:
+    name: deploy to a temporary cluster
+    needs: test
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: accounts:ci
+    steps:
+      - uses: actions/checkout@v7
+      - run: make build
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: ci
+      - run: kind load docker-image "$IMAGE" --name ci
+      - run: make secret deploy smoke
+      - name: Show cluster state on failure
+        if: failure()
+        run: |
+          kubectl get pods
+          kubectl logs -l app=accounts --tail=50 --prefix

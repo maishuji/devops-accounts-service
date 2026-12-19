@@ -1,135 +1,207 @@
-# DevOps Capstone Template
+# Accounts service: from commit to Kubernetes
 
-![Build Status](https://github.com/maishuji/devops-capstone-project/actions/workflows/ci-build.yaml/badge.svg)
+[![CI](https://github.com/maishuji/devops-accounts-service/actions/workflows/ci.yaml/badge.svg)](https://github.com/maishuji/devops-accounts-service/actions/workflows/ci.yaml)
 
-[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
-[![Python 3.9](https://img.shields.io/badge/Python-3.9-green.svg)](https://shields.io/)
+A small REST API for customer accounts, used to build a complete delivery
+chain: tests and linting, a container image, Kubernetes manifests, a CI that
+deploys to a temporary cluster on every pull request, and a Tekton pipeline
+that takes a branch from clone to rollout.
 
-This repository contains the starter code for the project in [**IBM-CD0285EN-SkillsNetwork DevOps Capstone Project**](https://www.coursera.org/learn/devops-capstone-project?specialization=devops-and-software-engineering) which is part of the [**IBM DevOps and Software Engineering Professional Certificate**](https://www.coursera.org/professional-certificates/devops-and-software-engineering)
+**Stack:** Python 3.14, uv, Flask, SQLAlchemy, PostgreSQL, Docker, GitHub Actions,
+Kubernetes, Tekton, Buildah.
 
-## Usage
+## Architecture
 
-You should use this template to start your DevOps Capstone project. It contains all of the code that you will need to get started.
+### In the cluster
 
-Do Not fork this code! It is meant to be used by pressing the  <span style=color:white;background:green>**Use this Template**</span> button in GitHub. This will copy the code to your own repository with no connection back to the original repository like a fork would. This is what you want.
+```mermaid
+flowchart LR
+  client([Client]) -->|"HTTP :8080<br/>(port-forward or in-cluster)"| svc[Service<br/>accounts]
+  subgraph app [Deployment accounts: 3 replicas]
+    p1[Pod]
+    p2[Pod]
+    p3[Pod]
+  end
+  svc --> p1 & p2 & p3
+  p1 & p2 & p3 -->|"SQL :5432"| dbsvc[Service<br/>postgresql]
+  dbsvc --> db[(PostgreSQL pod)]
+  secret[/Secret postgresql/] -. "name, user, password" .-> app
+  secret -.-> db
+  kubelet{{Kubelet}} -. "GET /health<br/>readiness and liveness" .-> app
+```
 
-## Development Environment
+The `accounts` Service spreads requests over three identical pods. They read
+the database credentials from a Kubernetes Secret, which is generated in the
+cluster and never stored in Git. There is no Ingress: the service is reached
+from inside the cluster or through `kubectl port-forward`.
 
-These labs are designed to be executed in the IBM Developer Skills Network Cloud IDE with OpenShift. Please use the links provided in the Coursera Capstone project to access the lab environment.
+### Inside a pod
 
-Once you are in the lab environment, you can initialize it with `bin/setup.sh` by sourcing it. (*Note: DO NOT run this program as a bash script. It sets environment variable and so must be sourced*):
+```mermaid
+flowchart LR
+  req([HTTP request]) --> gunicorn[Gunicorn<br/>WSGI server]
+  gunicorn --> flask[Flask app]
+  flask --> talisman[Talisman<br/>HTTPS redirect,<br/>security headers]
+  flask --> cors[Flask-Cors<br/>CORS headers]
+  flask --> routes[routes.py<br/>REST endpoints]
+  routes --> models[models.py<br/>Account model]
+  models --> sqla[SQLAlchemy] --> psycopg[psycopg] --> pg[(PostgreSQL)]
+  routes -. "invalid data,<br/>unknown id" .-> errors[error_handlers.py<br/>JSON errors]
+```
+
+| File | Role |
+|---|---|
+| `service/__init__.py` | Creates the Flask app, applies Talisman and CORS, creates the tables |
+| `service/config.py` | Builds the database URL from environment variables |
+| `service/routes.py` | REST endpoints and content type check |
+| `service/models.py` | `Account` model, validation, database operations |
+| `service/common/error_handlers.py` | Turns errors into JSON responses with the right status code |
+
+### Creating an account
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant R as routes.py
+  participant E as error_handlers.py
+  participant M as Account model
+  participant DB as PostgreSQL
+  C->>R: POST /accounts
+  alt Content-Type is not application/json
+    R-->>C: 415 Unsupported Media Type
+  else JSON body
+    R->>M: deserialize(body)
+    alt missing field or invalid date
+      M-->>E: DataValidationError
+      E-->>C: 400 Bad Request (JSON message)
+    else valid
+      M->>DB: INSERT
+      DB-->>M: new id
+      R-->>C: 201 Created, Location: /accounts/<id>
+    end
+  end
+```
+
+## Delivery chain
+
+```mermaid
+flowchart TB
+  subgraph CI [GitHub Actions]
+    direction LR
+    dev([Pull request or<br/>push to main]) --> A[ruff and pytest<br/>with PostgreSQL] --> B[docker build] --> C[deploy to a<br/>temporary kind cluster] --> D[smoke test]
+  end
+  subgraph CD [Tekton, inside a Kubernetes cluster]
+    direction LR
+    run([PipelineRun<br/>started by hand]) --> E[clone] --> F[lint] & G[test]
+    F & G --> H[Buildah build] --> reg[(Image<br/>registry)] --> I[deploy and wait<br/>for the rollout]
+  end
+  CI ~~~ CD
+```
+
+GitHub Actions checks each change; Tekton runs the same steps inside a
+cluster and deploys there. Every Tekton task runs in its own pod and shares the
+cloned code through a workspace volume. Both paths, and a local deployment, use
+the same `deploy/deploy.sh`. The Tekton pipeline is started by hand for now;
+no trigger runs it on each push.
+
+## API
+
+| Method | Path | Result |
+|---|---|---|
+| `POST` | `/accounts` | Create an account: `201` and its URL in `Location` |
+| `GET` | `/accounts` | List accounts |
+| `GET` | `/accounts/<id>` | Read an account, `404` if unknown |
+| `PUT` | `/accounts/<id>` | Update an account, `404` if unknown |
+| `DELETE` | `/accounts/<id>` | Delete an account: `204`, also when it does not exist |
+| `GET` | `/health` | Health check for the probes |
+
+Invalid data returns `400` and a wrong content type returns `415`.
+
+## Run it
+
+Tests, with [uv](https://docs.astral.sh/uv/) and Docker (uv installs
+Python 3.14 if needed):
 
 ```bash
-source bin/setup.sh
+make install db
+make lint test
 ```
 
-This will install Python 3.9, make it the default, modify the bash prompt, create a Python virtual environment and activate it.
-
-After sourcing it you prompt should look like this:
+On a local [kind](https://kind.sigs.k8s.io) cluster:
 
 ```bash
-(venv) theia:project$
+kind create cluster
+make build && kind load docker-image accounts:local
+make secret deploy smoke
 ```
 
-## Useful commands
-
-Under normal circumstances you should not have to run these commands. They are performed automatically at setup but may be useful when things go wrong:
-
-### Activate the Python 3.9 virtual environment
-
-You can activate the Python 3.9 environment with:
+With Tekton installed in the cluster and the database secret created
+(`make secret`), set the image registry in `tekton/run.yaml`, then:
 
 ```bash
-source ~/venv/bin/activate
+kubectl apply -f tekton/rbac.yaml -f tekton/tasks.yaml -f tekton/pipeline.yaml
+kubectl create -f tekton/run.yaml
 ```
 
-### Installing Python dependencies
+## Design choices
 
-These dependencies are installed as part of the setup process but should you need to install them again, first make sure that the Python 3.9 virtual environment is activated and then use the `make install` command:
+- **Health checks stay on HTTP.** The API redirects HTTP to HTTPS, but
+  Kubernetes probes call the pod directly without TLS, so `/health` is exempt.
+- **Least privilege.** The container runs as a non-root user without Linux
+  capabilities. The pipeline's service account can only manage deployments and
+  services in its own namespace.
+- **No password in Git for deployments.** `make secret` generates the database
+  password in the cluster.
+- **No external Tekton task.** The four tasks are in this repository, so the
+  pipeline does not depend on a catalog.
 
-```bash
-make install
-```
+## Limits
 
-### Starting the Postgres Docker container
+This is a demonstration, not a production service:
 
-The labs use Postgres running in a Docker container. If for some reason the service is not available you can start it with:
+- The API has no authentication and allows every CORS origin.
+- The demo database has no persistent storage.
+- Tables are created at startup; there are no schema migrations.
+- The Tekton build step needs a privileged container for Buildah.
 
-```bash
-make db
-```
+## Glossary
 
-You can use the `docker ps` command to make sure that postgres is up and running.
+| Term | Meaning |
+|---|---|
+| **Buildah** | Tool that builds container images without a Docker daemon, so it can run inside a Kubernetes pod |
+| **CD (continuous delivery)** | Automatically taking a tested change to a running environment |
+| **CI (continuous integration)** | Automatically checking each change (lint, tests, build) before it is merged |
+| **Container image** | Packaged application with its runtime and libraries, run identically everywhere |
+| **CORS** | Browser rule deciding which other websites may call this API from JavaScript |
+| **Coverage** | Share of the code executed by the tests (94% here) |
+| **Deployment** | Kubernetes object that keeps a given number of identical pods running and replaces them during updates |
+| **Flask** | Lightweight Python web framework used for the REST API |
+| **GitHub Actions** | GitHub's automation service; runs the CI workflow in `.github/workflows` |
+| **Gunicorn** | Production server that runs the Flask app and handles HTTP connections |
+| **kind** | "Kubernetes in Docker": a throwaway cluster made of containers, used by the CI |
+| **Kubernetes** | Platform that runs containers on a cluster of machines, restarts them and spreads traffic |
+| **Lint** | Static check of the code for errors and style issues, done here with ruff |
+| **Manifest** | YAML file describing a Kubernetes object, in `deploy/` and `tekton/` |
+| **Pipeline, Task, PipelineRun** | Tekton objects: a Task is a step run in a pod, a Pipeline orders Tasks, a PipelineRun is one execution |
+| **Pod** | Smallest unit Kubernetes runs: one or more containers sharing a network address |
+| **Probe** | Periodic check by Kubernetes: readiness decides when a pod receives traffic, liveness when to restart it |
+| **RBAC** | Kubernetes permissions: a Role lists allowed actions, a RoleBinding grants them to a service account |
+| **Registry** | Server that stores container images, such as GitHub Container Registry or Docker Hub |
+| **REST API** | HTTP interface where URLs name resources and methods (`GET`, `POST`, `PUT`, `DELETE`) act on them |
+| **Rollout** | Gradual replacement of a Deployment's pods with a new version |
+| **ruff** | Fast Python linter |
+| **Secret** | Kubernetes object holding sensitive values such as passwords, given to pods as environment variables |
+| **Service** | Stable Kubernetes address that forwards traffic to the matching pods |
+| **Service account** | Identity used by pods, here by the Tekton tasks, when they call the Kubernetes API |
+| **Smoke test** | Quick end-to-end check that a deployment works: create, read and delete an account |
+| **SQLAlchemy** | Python library that maps the `Account` class to a database table |
+| **Talisman** | Flask extension that redirects to HTTPS and adds security headers |
+| **Tekton** | CI/CD system that runs inside Kubernetes: each pipeline step runs as a pod |
+| **uv** | Fast Python package and project manager; installs the exact versions recorded in `uv.lock` |
+| **Workspace** | Tekton volume shared by the tasks of a pipeline, here holding the cloned code |
 
-## Project layout
+## Credits
 
-The code for the microservice is contained in the `service` package. All of the test are in the `tests` folder. The code follows the **Model-View-Controller** pattern with all of the database code and business logic in the model (`models.py`), and all of the RESTful routing on the controller (`routes.py`).
-
-```text
-├── service         <- microservice package
-│   ├── common/     <- common log and error handlers
-│   ├── config.py   <- Flask configuration object
-│   ├── models.py   <- code for the persistent model
-│   └── routes.py   <- code for the REST API routes
-├── setup.cfg       <- tools setup config
-└── tests                       <- folder for all of the tests
-    ├── factories.py            <- test factories
-    ├── test_cli_commands.py    <- CLI tests
-    ├── test_models.py          <- model unit tests
-    └── test_routes.py          <- route unit tests
-```
-
-## Data Model
-
-The Account model contains the following fields:
-
-| Name | Type | Optional |
-|------|------|----------|
-| id | Integer| False |
-| name | String(64) | False |
-| email | String(64) | False |
-| address | String(256) | False |
-| phone_number | String(32) | True |
-| date_joined | Date | False |
-
-## Your Task
-
-Complete this microservice by implementing REST API's for `READ`, `UPDATE`, `DELETE`, and `LIST` while maintaining **95%** code coverage. In true **Test Driven Development** fashion, first write tests for the code you "wish you had", and then write the code to make them pass.
-
-## Local Kubernetes Development
-
-This repo can also be used for local Kubernetes development. It is not advised that you run these commands in the Cloud IDE environment. The purpose of these commands are to simulate the Cloud IDE environment locally on your computer. 
-
-At a minimum, you will need [Docker Desktop](https://www.docker.com/products/docker-desktop) installed on your computer. For the full development environment, you will also need [Visual Studio Code](https://code.visualstudio.com) with the [Remote Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) extension from the Visual Studio Marketplace. All of these can be installed manually by clicking on the links above or you can use a package manager like **Homebrew** on Mac of **Chocolatey** on Windows.
-
-Please only use these commands for working stand-alone on your own computer with the VSCode Remote Container environment provided.
-
-1. Bring up a local K3D Kubernetes cluster
-
-    ```bash
-    $ make cluster
-    ```
-
-2. Install Tekton
-
-    ```bash
-    $ make tekton
-    ```
-
-3. Install the ClusterTasks that the Cloud IDE has
-
-    ```bash
-    $ make clustertasks
-    ```
-
-You can now perform Tekton development locally, just like in the Cloud IDE lab environment.
-
-## Author
-
-[John Rofrano](https://www.coursera.org/instructor/johnrofrano), Senior Technical Staff Member, DevOps Champion, @ IBM Research, and Instructor @ Coursera
-
-## License
-
-Licensed under the Apache License. See [LICENSE](LICENSE)
-
-## <h3 align="center"> © IBM Corporation 2022. All rights reserved. <h3/>
+Started from the IBM Skills Network DevOps capstone template; see the Git
+history for how it evolved. Licensed under the Apache License 2.0, see
+[LICENSE](LICENSE).

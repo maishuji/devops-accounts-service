@@ -1,72 +1,42 @@
-.PHONY: all help install venv run
+IMAGE ?= accounts:local
+DATABASE_URI ?= postgresql+psycopg://postgres:postgres@localhost:5432/postgres
+export DATABASE_URI
 
-help: ## Display this help
-	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m\n"} /^[a-zA-Z_0-9-\\.]+:.*?##/ { printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2 } /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } ' $(MAKEFILE_LIST)
+.DEFAULT_GOAL := help
+.PHONY: help install db dbrm lint test run build secret deploy smoke
 
-all: help
+help: ## Show this help
+	@grep -hE '^[a-z]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-9s %s\n", $$1, $$2}'
 
-.PHONY: cluster
-cluster: ## Create a Kubernetes cluster
-	$(info Creating Kubernetes cluster with a registry...)
-	k3d cluster create --registry-create cluster-registry:0.0.0.0:32000 --port '8080:80@loadbalancer'
+install: ## Install the dependencies with uv
+	uv sync --locked
 
-.PHONY: tekton
-tekton: ## Install Tekton into cluster
-	$(info Installing Tekton in the Cluster...)
-	kubectl apply --filename https://storage.googleapis.com/tekton-releases/pipeline/latest/release.yaml
-	kubectl apply --filename https://storage.googleapis.com/tekton-releases/triggers/latest/release.yaml
-	kubectl apply --filename https://storage.googleapis.com/tekton-releases/triggers/latest/interceptors.yaml
-	kubectl apply --filename https://storage.googleapis.com/tekton-releases/dashboard/latest/tekton-dashboard-release.yaml
+db: ## Start a local PostgreSQL container
+	docker run -d --rm --name accounts-db -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD=postgres postgres:19-alpine
 
-.PHONY: clustertasks
-clustertasks: ## Create Tekton Cluster Tasks
-	$(info Creating Tekton Cluster Tasks...)
-	wget -qO - https://raw.githubusercontent.com/tektoncd/catalog/main/task/openshift-client/0.2/openshift-client.yaml | sed 's/kind: Task/kind: ClusterTask/g' | kubectl create -f -
-	wget -qO - https://raw.githubusercontent.com/tektoncd/catalog/main/task/buildah/0.4/buildah.yaml | sed 's/kind: Task/kind: ClusterTask/g' | kubectl create -f -
-
-.PHONY: build
-build: ## Build a Docker image
-	$(info Building Docker image...)
-	docker build --rm --pull --tag accounts:1.0 . 
-
-.PHONY: push
-push: ## Push image to K3d registry
-	$(info Pushing Docker image to K3D registry...)
-	docker tag accounts:1.0 localhost:32000/accounts:1.0
-	docker push localhost:32000/accounts:1.0
-
-venv: ## Create a Python virtual environment
-	$(info Creating Python 3 virtual environment...)
-	python3 -m venv ~/venv
-
-install: ## Install Python dependencies
-	$(info Installing dependencies...)
-	python3 -m pip install --upgrade pip wheel
-	pip install -r requirements.txt
+dbrm: ## Stop the local PostgreSQL container
+	docker stop accounts-db
 
 lint: ## Run the linter
-	$(info Running linting...)
-	flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
-	flake8 . --count --max-complexity=10 --max-line-length=127 --statistics
+	uv run ruff check .
 
-.PHONY: tests
-tests: ## Run the unit tests
-	$(info Running tests...)
-	nosetests -vv --with-spec --spec-color --with-coverage --cover-package=service
+test: ## Run the tests with coverage
+	uv run pytest
 
-run: ## Run the service
-	$(info Starting service...)
-	honcho start
+run: ## Run the service on http://localhost:8080
+	uv run gunicorn --bind=127.0.0.1:8080 --log-level=info service:app
 
-dbrm: ## Stop and remove PostgreSQL in Docker
-	$(info Stopping and removing PostgreSQL...)
-	docker stop postgres
-	docker rm postgres
+build: ## Build the container image
+	docker build -t $(IMAGE) .
 
-db: ## Run PostgreSQL in Docker
-	$(info Running PostgreSQL...)
-	docker run -d --name postgresql \
-		-p 5432:5432 \
-		-e POSTGRES_PASSWORD=postgres \
-		-v postgresql:/var/lib/postgresql/data \
-		postgres:alpine
+secret: ## Create the database secret with a random password
+	kubectl create secret generic postgresql \
+		--from-literal=database-name=accounts \
+		--from-literal=database-user=accounts \
+		--from-literal=database-password="$$(openssl rand -hex 16)"
+
+deploy: ## Deploy IMAGE and a demo database to the current cluster
+	./deploy/deploy.sh $(IMAGE)
+
+smoke: ## Create, read and delete an account on the deployed service
+	./deploy/smoke-test.sh
