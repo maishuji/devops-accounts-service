@@ -10,19 +10,99 @@ that takes a branch from clone to rollout.
 **Stack:** Python 3.14, uv, Flask, SQLAlchemy, PostgreSQL, Docker, GitHub Actions,
 Kubernetes, Tekton, Buildah.
 
-## Delivery chain
+## Architecture
+
+### In the cluster
 
 ```mermaid
 flowchart LR
-  subgraph CI [GitHub Actions]
-    A[lint and test] --> B[build image] --> C[deploy to kind] --> D[smoke test]
+  client([Client]) -->|"HTTP :8080<br/>(port-forward or in-cluster)"| svc[Service<br/>accounts]
+  subgraph app [Deployment accounts: 3 replicas]
+    p1[Pod]
+    p2[Pod]
+    p3[Pod]
   end
-  subgraph CD [Tekton]
-    E[clone] --> F[lint] & G[test] --> H[build and push] --> I[deploy and wait for rollout]
+  svc --> p1 & p2 & p3
+  p1 & p2 & p3 -->|"SQL :5432"| dbsvc[Service<br/>postgresql]
+  dbsvc --> db[(PostgreSQL pod)]
+  secret[/Secret postgresql/] -. "name, user, password" .-> app
+  secret -.-> db
+  kubelet{{Kubelet}} -. "GET /health<br/>readiness and liveness" .-> app
+```
+
+The `accounts` Service spreads requests over three identical pods. They read
+the database credentials from a Kubernetes Secret, which is generated in the
+cluster and never stored in Git. There is no Ingress: the service is reached
+from inside the cluster or through `kubectl port-forward`.
+
+### Inside a pod
+
+```mermaid
+flowchart LR
+  req([HTTP request]) --> gunicorn[Gunicorn<br/>WSGI server]
+  gunicorn --> flask[Flask app]
+  flask --> talisman[Talisman<br/>HTTPS redirect,<br/>security headers]
+  flask --> cors[Flask-Cors<br/>CORS headers]
+  flask --> routes[routes.py<br/>REST endpoints]
+  routes --> models[models.py<br/>Account model]
+  models --> sqla[SQLAlchemy] --> psycopg[psycopg] --> pg[(PostgreSQL)]
+  routes -. "invalid data,<br/>unknown id" .-> errors[error_handlers.py<br/>JSON errors]
+```
+
+| File | Role |
+|---|---|
+| `service/__init__.py` | Creates the Flask app, applies Talisman and CORS, creates the tables |
+| `service/config.py` | Builds the database URL from environment variables |
+| `service/routes.py` | REST endpoints and content type check |
+| `service/models.py` | `Account` model, validation, database operations |
+| `service/common/error_handlers.py` | Turns errors into JSON responses with the right status code |
+
+### Creating an account
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant R as routes.py
+  participant E as error_handlers.py
+  participant M as Account model
+  participant DB as PostgreSQL
+  C->>R: POST /accounts
+  alt Content-Type is not application/json
+    R-->>C: 415 Unsupported Media Type
+  else JSON body
+    R->>M: deserialize(body)
+    alt missing field or invalid date
+      M-->>E: DataValidationError
+      E-->>C: 400 Bad Request (JSON message)
+    else valid
+      M->>DB: INSERT
+      DB-->>M: new id
+      R-->>C: 201 Created, Location: /accounts/<id>
+    end
   end
 ```
 
-Both paths, and a local deployment, use the same `deploy/deploy.sh`.
+## Delivery chain
+
+```mermaid
+flowchart TB
+  subgraph CI [GitHub Actions]
+    direction LR
+    dev([Pull request or<br/>push to main]) --> A[ruff and pytest<br/>with PostgreSQL] --> B[docker build] --> C[deploy to a<br/>temporary kind cluster] --> D[smoke test]
+  end
+  subgraph CD [Tekton, inside a Kubernetes cluster]
+    direction LR
+    run([PipelineRun<br/>started by hand]) --> E[clone] --> F[lint] & G[test]
+    F & G --> H[Buildah build] --> reg[(Image<br/>registry)] --> I[deploy and wait<br/>for the rollout]
+  end
+  CI ~~~ CD
+```
+
+GitHub Actions checks each change; Tekton runs the same steps inside a
+cluster and deploys there. Every Tekton task runs in its own pod and shares the
+cloned code through a workspace volume. Both paths, and a local deployment, use
+the same `deploy/deploy.sh`. The Tekton pipeline is started by hand for now;
+no trigger runs it on each push.
 
 ## API
 
@@ -83,6 +163,42 @@ This is a demonstration, not a production service:
 - The demo database has no persistent storage.
 - Tables are created at startup; there are no schema migrations.
 - The Tekton build step needs a privileged container for Buildah.
+
+## Glossary
+
+| Term | Meaning |
+|---|---|
+| **Buildah** | Tool that builds container images without a Docker daemon, so it can run inside a Kubernetes pod |
+| **CD (continuous delivery)** | Automatically taking a tested change to a running environment |
+| **CI (continuous integration)** | Automatically checking each change (lint, tests, build) before it is merged |
+| **Container image** | Packaged application with its runtime and libraries, run identically everywhere |
+| **CORS** | Browser rule deciding which other websites may call this API from JavaScript |
+| **Coverage** | Share of the code executed by the tests (94% here) |
+| **Deployment** | Kubernetes object that keeps a given number of identical pods running and replaces them during updates |
+| **Flask** | Lightweight Python web framework used for the REST API |
+| **GitHub Actions** | GitHub's automation service; runs the CI workflow in `.github/workflows` |
+| **Gunicorn** | Production server that runs the Flask app and handles HTTP connections |
+| **kind** | "Kubernetes in Docker": a throwaway cluster made of containers, used by the CI |
+| **Kubernetes** | Platform that runs containers on a cluster of machines, restarts them and spreads traffic |
+| **Lint** | Static check of the code for errors and style issues, done here with ruff |
+| **Manifest** | YAML file describing a Kubernetes object, in `deploy/` and `tekton/` |
+| **Pipeline, Task, PipelineRun** | Tekton objects: a Task is a step run in a pod, a Pipeline orders Tasks, a PipelineRun is one execution |
+| **Pod** | Smallest unit Kubernetes runs: one or more containers sharing a network address |
+| **Probe** | Periodic check by Kubernetes: readiness decides when a pod receives traffic, liveness when to restart it |
+| **RBAC** | Kubernetes permissions: a Role lists allowed actions, a RoleBinding grants them to a service account |
+| **Registry** | Server that stores container images, such as GitHub Container Registry or Docker Hub |
+| **REST API** | HTTP interface where URLs name resources and methods (`GET`, `POST`, `PUT`, `DELETE`) act on them |
+| **Rollout** | Gradual replacement of a Deployment's pods with a new version |
+| **ruff** | Fast Python linter |
+| **Secret** | Kubernetes object holding sensitive values such as passwords, given to pods as environment variables |
+| **Service** | Stable Kubernetes address that forwards traffic to the matching pods |
+| **Service account** | Identity used by pods, here by the Tekton tasks, when they call the Kubernetes API |
+| **Smoke test** | Quick end-to-end check that a deployment works: create, read and delete an account |
+| **SQLAlchemy** | Python library that maps the `Account` class to a database table |
+| **Talisman** | Flask extension that redirects to HTTPS and adds security headers |
+| **Tekton** | CI/CD system that runs inside Kubernetes: each pipeline step runs as a pod |
+| **uv** | Fast Python package and project manager; installs the exact versions recorded in `uv.lock` |
+| **Workspace** | Tekton volume shared by the tasks of a pipeline, here holding the cloned code |
 
 ## Credits
 
