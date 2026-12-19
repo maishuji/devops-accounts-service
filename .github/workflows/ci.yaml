@@ -78,7 +78,12 @@ jobs:
     env:
       TESTED: accounts:ci
       TARGET: ghcr.io/${{ github.repository }}:${{ github.sha }}
+      # Trivy runs from its pinned image; the vulnerability database is cached.
+      TRIVY: .github/scripts/trivy.sh
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
       - uses: actions/download-artifact@v8
         with:
           name: image
@@ -88,6 +93,39 @@ jobs:
           docker tag "$TESTED" "$TARGET"
           docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$TARGET" \
             | grep -qx "$GITHUB_SHA"
+      # ADR 0010: scan and describe the exact image that will be published.
+      - uses: actions/cache@v6
+        with:
+          path: .trivy-cache
+          key: trivy-db-${{ github.run_id }}
+          restore-keys: trivy-db-
+      - name: Scan for vulnerabilities (report)
+        run: |
+          $TRIVY --format json --output trivy.json
+          {
+            echo "### Vulnerability scan"
+            echo
+            echo "| Severity | With a fix | Without a fix |"
+            echo "|---|---|---|"
+            jq -r '[.Results[]?.Vulnerabilities[]?] as $v
+              | ["CRITICAL","HIGH","MEDIUM","LOW","UNKNOWN"][] as $s
+              | "| \($s) | \([$v[] | select(.Severity == $s and .FixedVersion != null and .FixedVersion != "")] | length)"
+                + " | \([$v[] | select(.Severity == $s and (.FixedVersion == null or .FixedVersion == ""))] | length) |"' trivy.json
+            echo
+            echo "Policy: a critical vulnerability with a fix blocks publication (ADR 0010)."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Block on critical vulnerabilities that have a fix
+        run: $TRIVY --skip-db-update --severity CRITICAL --ignore-unfixed --exit-code 1
+      - name: Generate the SBOM (SPDX)
+        run: $TRIVY --skip-db-update --format spdx-json --output sbom.spdx.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sbom
+          path: |
+            sbom.spdx.json
+            trivy.json
+          if-no-files-found: error
+          overwrite: true
       - uses: docker/login-action@v4
         if: github.event_name == 'push'
         with:
@@ -95,6 +133,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Push, unless this commit was already published
+        id: push
         if: github.event_name == 'push'
         run: |
           # Push only when the registry clearly answers "not found"; any other
@@ -105,8 +144,21 @@ jobs:
             echo "::notice::$TARGET already exists, not overwritten"
           elif grep -qiE 'no such manifest|manifest unknown|name unknown|denied' <<<"$output"; then
             docker push "$TARGET"
+            echo "pushed=true" >> "$GITHUB_OUTPUT"
             echo "::notice::Published $TARGET"
           else
             echo "::error::Cannot tell whether $TARGET exists: $output"
             exit 1
           fi
+      - uses: oras-project/setup-oras@v2
+        if: steps.push.outputs.pushed == 'true'
+        with:
+          version: 1.5.0
+      - name: Attach the SBOM to the published image
+        if: steps.push.outputs.pushed == 'true'
+        run: |
+          # Attach to the digest, so the SBOM refers to this exact image.
+          digest=$(docker inspect --format '{{ index .RepoDigests 0 }}' "$TARGET")
+          oras attach --artifact-type application/spdx+json "$digest" \
+            sbom.spdx.json:application/spdx+json
+          echo "::notice::SBOM attached to $digest"
