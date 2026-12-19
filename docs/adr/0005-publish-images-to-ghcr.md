@@ -53,7 +53,9 @@ Pull request: "ci: publish tested images to GHCR (ADR 0005)".
 - **No overwrite.** If the tag already exists, for example when a run is
   retried, the job leaves it untouched and says so in the run summary. The
   push happens only when the registry answers that the tag does not exist;
-  any other error fails the job. GHCR has no immutable tags and the check
+  any other error fails the job. Before the first push, GHCR answers
+  "denied" because the package does not exist yet; this answer is accepted
+  too, since a real permission problem would also make the push fail. GHCR has no immutable tags and the check
   and the push are two steps, so this is a safeguard, not a guarantee.
 - **Robust steps.** Every step runs in `bash` with `pipefail`, so a failed
   `docker save` cannot upload an empty archive.
