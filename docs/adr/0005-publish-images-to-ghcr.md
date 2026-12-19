@@ -42,7 +42,7 @@ Pull request: "ci: publish tested images to GHCR (ADR 0005)".
 - **Same image as tested.** The `deploy` job builds the image, deploys it
   to the temporary kind cluster and runs the smoke test. It then saves that
   image as a workflow artifact. The `publish` job loads it, so the published
-  image is byte for byte the one that passed the smoke test, not a rebuild.
+  image is the one that passed the smoke test (same image ID), not a rebuild.
 - **Traceability.** The image carries the standard OCI labels `source`
   (which also links the package to this repository on GitHub), `licenses`
   and `revision`. The `publish` job checks that `revision` equals the commit
@@ -51,7 +51,12 @@ Pull request: "ci: publish tested images to GHCR (ADR 0005)".
   `publish` job gets `packages: write`, and it logs in with the workflow's
   own token; no registry credential is stored.
 - **No overwrite.** If the tag already exists, for example when a run is
-  retried, the job leaves it untouched and says so in the run summary.
+  retried, the job leaves it untouched and says so in the run summary. The
+  push happens only when the registry answers that the tag does not exist;
+  any other error fails the job. GHCR has no immutable tags and the check
+  and the push are two steps, so this is a safeguard, not a guarantee.
+- **Robust steps.** Every step runs in `bash` with `pipefail`, so a failed
+  `docker save` cannot upload an empty archive.
 - **Pull requests** run the `publish` job up to the push: the artifact is
   loaded, tagged and its revision checked, but nothing is pushed.
 

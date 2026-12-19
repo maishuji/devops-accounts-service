@@ -151,7 +151,8 @@ kubectl create -f tekton/run.yaml
 Each commit on `main` is published as
 `ghcr.io/maishuji/devops-accounts-service:<full commit SHA>`. There is no
 `latest` tag: a deployment always names the exact commit it runs. While the
-repository is private, pulling needs a GitHub token with `read:packages`:
+package is private (its visibility is set separately from the repository's),
+pulling needs a GitHub token with `read:packages`:
 
 ```bash
 echo "$TOKEN" | docker login ghcr.io -u <github-user> --password-stdin
