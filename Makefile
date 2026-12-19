@@ -8,8 +8,8 @@ export DATABASE_URI
 help: ## Show this help
 	@grep -hE '^[a-z]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-9s %s\n", $$1, $$2}'
 
-install: ## Install development dependencies
-	python -m pip install -r requirements-dev.txt
+install: ## Install the dependencies with uv
+	uv sync --locked
 
 db: ## Start a local PostgreSQL container
 	docker run -d --rm --name accounts-db -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD=postgres postgres:17-alpine
@@ -18,13 +18,13 @@ dbrm: ## Stop the local PostgreSQL container
 	docker stop accounts-db
 
 lint: ## Run the linter
-	ruff check .
+	uv run ruff check .
 
 test: ## Run the tests with coverage
-	pytest
+	uv run pytest
 
 run: ## Run the service on http://localhost:8080
-	gunicorn --bind=127.0.0.1:8080 --log-level=info service:app
+	uv run gunicorn --bind=127.0.0.1:8080 --log-level=info service:app
 
 build: ## Build the container image
 	docker build -t $(IMAGE) .

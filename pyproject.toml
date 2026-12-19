@@ -1,10 +1,36 @@
+[project]
+name = "accounts-service"
+version = "1.0.0"
+description = "Accounts REST API with its delivery chain"
+requires-python = ">=3.14"
+dependencies = [
+    "Flask==3.1.3",
+    "Flask-Cors==6.0.5",
+    "flask-talisman==1.1.0",
+    "Flask-SQLAlchemy==3.1.1",
+    "SQLAlchemy==2.1.10",
+    "psycopg[binary]==3.3.10",
+    "gunicorn==27.0.1",
+]
+
+[dependency-groups]
+dev = [
+    "factory-boy==3.3.3",
+    "pytest==9.2.0",
+    "pytest-cov==7.1.0",
+    "ruff==0.17.7",
+]
+
+[tool.uv]
+package = false
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "--cov=service --cov-report=term-missing --cov-fail-under=90"
 
 [tool.ruff]
 line-length = 110
-target-version = "py313"
+target-version = "py314"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "B", "C90"]

@@ -24,11 +24,10 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: astral-sh/setup-uv@v10
         with:
-          python-version: "3.13"
-          cache: pip
-          cache-dependency-path: requirements*.txt
+          version: "0.14"
+          enable-cache: true
       - run: make install
       - run: make lint
       - run: make test

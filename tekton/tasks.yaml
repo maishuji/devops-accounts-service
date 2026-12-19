@@ -28,24 +28,26 @@ kind: Task
 metadata:
   name: check
 spec:
-  description: Run a command with the development dependencies installed.
+  description: Run a command in the project environment managed by uv.
   params:
     - name: command
   workspaces:
     - name: source
   steps:
     - name: run
-      image: python:3.13-slim
+      image: ghcr.io/astral-sh/uv:0.14-python3.14-trixie-slim
       workingDir: $(workspaces.source.path)/app
       env:
         - {name: DATABASE_URI, value: "sqlite:////tmp/test.db"}
         - {name: COVERAGE_FILE, value: /tmp/.coverage}
+        - {name: UV_CACHE_DIR, value: /tmp/uv-cache}
+        - {name: UV_PROJECT_ENVIRONMENT, value: /tmp/venv}
         - {name: CHECK_COMMAND, value: $(params.command)}
       script: |
         #!/bin/sh
         set -eu
-        pip install --quiet --root-user-action=ignore -r requirements-dev.txt
-        sh -c "$CHECK_COMMAND"
+        uv sync --locked --quiet
+        uv run --no-sync sh -c "$CHECK_COMMAND"
 ---
 apiVersion: tekton.dev/v1
 kind: Task
