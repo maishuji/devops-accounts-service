@@ -7,7 +7,7 @@ chain: tests and linting, a container image, Kubernetes manifests, a CI that
 deploys to a temporary cluster on every pull request, and a Tekton pipeline
 that takes a branch from clone to rollout.
 
-**Stack:** Python 3.13, Flask, SQLAlchemy, PostgreSQL, Docker, GitHub Actions,
+**Stack:** Python 3.14, uv, Flask, SQLAlchemy, PostgreSQL, Docker, GitHub Actions,
 Kubernetes, Tekton, Buildah.
 
 ## Delivery chain
@@ -39,10 +39,10 @@ Invalid data returns `400` and a wrong content type returns `415`.
 
 ## Run it
 
-Tests, with Python 3.13 and Docker:
+Tests, with [uv](https://docs.astral.sh/uv/) and Docker (uv installs
+Python 3.14 if needed):
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
 make install db
 make lint test
 ```
@@ -84,16 +84,8 @@ This is a demonstration, not a production service:
 - Tables are created at startup; there are no schema migrations.
 - The Tekton build step needs a privileged container for Buildah.
 
-## Origin
+## Credits
 
-The project started as the capstone of the IBM DevOps and Software Engineering
-certificate, from an
-[IBM Skills Network](https://github.com/ibm-developer-skills-network) template.
-The template provided the data model, the create endpoint, error handling,
-logging and 17 unit tests. The other endpoints and their tests, security
-headers, CI, container image, Kubernetes manifests and Tekton pipeline were
-added on top, then the project was updated to current versions and extended with
-the cluster deployment test. The Git history shows each step.
-
-Licensed under the Apache License 2.0, see [LICENSE](LICENSE). Template
-copyright 2020 IBM Developer Skills Network.
+Started from the IBM Skills Network DevOps capstone template; see the Git
+history for how it evolved. Licensed under the Apache License 2.0, see
+[LICENSE](LICENSE).
