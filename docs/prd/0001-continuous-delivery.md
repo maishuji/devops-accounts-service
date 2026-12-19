@@ -47,7 +47,7 @@ runs where.
 |---|---|
 | F1 | On push to `main`, CI builds the image and pushes it to GitHub Container Registry, tagged with the full commit SHA. Pull requests build but do not push. |
 | F2 | The image is scanned; a critical vulnerability with an available fix fails the build. |
-| F3 | An SBOM (list of the image contents) is produced for each pushed image. |
+| F3 | An SBOM (list of the image contents) is produced for each pushed image and attached to it. |
 | F4 | Manifests are organized as a Kustomize base with `dev` and `prod` overlays, each in its own namespace. |
 | F5 | Argo CD deploys each overlay and keeps the cluster in sync with Git: `dev` follows `main`, `prod` follows the commit and image set by the last promotion. |
 | F6 | After each push to `main`, CI updates the `dev` image tag in Git. |
@@ -97,12 +97,15 @@ how it was implemented.
   - the cluster needs a token to pull images. GHCR requires a classic token
     with `read:packages`, which covers all of the owner's packages, not only
     this one;
-  - Argo CD needs a read-only deploy key for the repository;
-  - required reviews cannot be enforced on a free plan, so reviewing
-    promotions is a convention.
+  - Argo CD needs a read-only deploy key for the repository.
 
   The bootstrap command creates the credentials in the cluster and never
-  commits them. Going public removes all three constraints.
+  commits them. Going public removes both constraints.
+- **Protected `main`.** A ruleset requires a pull request for every change
+  to `main` and allows only rebase merges. Automated changes, such as the
+  `dev` image update, must therefore also go through pull requests;
+  [ADR 0009](../adr/0009-promote-by-pull-request.md) is revised accordingly
+  in its own step.
 - **Local cluster only.** The cluster pulls from GitHub, so no inbound access
   is needed, but environments exist only while the laptop runs.
 - **Commits by CI.** Updating the `dev` tag means CI writes to `main`; see

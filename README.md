@@ -89,7 +89,8 @@ flowchart TB
   subgraph CI [GitHub Actions]
     direction LR
     dev([Pull request or<br/>push to main]) --> A[ruff and pytest<br/>with PostgreSQL] --> B[docker build] --> C[deploy to a<br/>temporary kind cluster] --> D[smoke test]
-    D -- "main only" --> P[(GHCR<br/>image:commit)]
+    D --> S[Trivy scan<br/>and SBOM]
+    S -- "main only" --> P[(GHCR<br/>image:commit<br/>+ SBOM)]
   end
   subgraph CD [Tekton, inside a Kubernetes cluster]
     direction LR
@@ -99,9 +100,11 @@ flowchart TB
   CI ~~~ CD
 ```
 
-GitHub Actions checks each change. On `main`, the image that passed the
-smoke test is published to GitHub Container Registry, tagged with its commit
-([ADR 0005](docs/adr/0005-publish-images-to-ghcr.md)). Tekton runs the same steps inside a
+GitHub Actions checks each change. The image that passed the smoke test is
+scanned for known vulnerabilities and described by an SBOM
+([ADR 0010](docs/adr/0010-image-scanning-and-sbom.md)). On `main`, it is
+published to GitHub Container Registry, tagged with its commit, and the SBOM
+is attached to it ([ADR 0005](docs/adr/0005-publish-images-to-ghcr.md)). Tekton runs the same steps inside a
 cluster and deploys there. Every Tekton task runs in its own pod and shares the
 cloned code through a workspace volume. Both paths, and a local deployment, use
 the same `deploy/deploy.sh`. The Tekton pipeline is started by hand for now;
@@ -159,10 +162,25 @@ echo "$TOKEN" | docker login ghcr.io -u <github-user> --password-stdin
 docker pull ghcr.io/maishuji/devops-accounts-service:<commit>
 ```
 
+Each published image has its SBOM attached in the registry. To list and
+download it with [ORAS](https://oras.land), after the same login:
+
+```bash
+oras discover ghcr.io/maishuji/devops-accounts-service:<commit>
+oras pull ghcr.io/maishuji/devops-accounts-service@<sbom digest from discover>
+```
+
+The vulnerability summary of each build is on its GitHub Actions run page;
+the full report and the SBOM are also kept as the run's `sbom` artifact.
+A critical vulnerability with an available fix stops publication.
+
 ## Design choices
 
 - **Health checks stay on HTTP.** The API redirects HTTP to HTTPS, but
   Kubernetes probes call the pod directly without TLS, so `/health` is exempt.
+- **Small runtime image.** The image contains the service and its
+  dependencies only: `uv` is used during the build without being copied in,
+  and `pip` is removed. Fewer packages means fewer vulnerabilities to track.
 - **Least privilege.** The container runs as a non-root user without Linux
   capabilities. The pipeline's service account can only manage deployments and
   services in its own namespace.
@@ -196,16 +214,18 @@ technical choice in an [architecture decision record](docs/adr/).
 | **Container image** | Packaged application with its runtime and libraries, run identically everywhere |
 | **CORS** | Browser rule deciding which other websites may call this API from JavaScript |
 | **Coverage** | Share of the code executed by the tests (94% here) |
+| **CVE** | Public identifier of a known vulnerability, such as CVE-2022-37434 |
 | **Deployment** | Kubernetes object that keeps a given number of identical pods running and replaces them during updates |
 | **Flask** | Lightweight Python web framework used for the REST API |
 | **GHCR** | GitHub Container Registry: GitHub's registry for container images, at `ghcr.io` |
 | **GitHub Actions** | GitHub's automation service; runs the CI workflow in `.github/workflows` |
 | **Gunicorn** | Production server that runs the Flask app and handles HTTP connections |
-| **kind** | "Kubernetes in Docker": a throwaway cluster made of containers, used by the CI |
 | **Image tag** | Name of one version of an image, after the colon; here the full commit SHA |
+| **kind** | "Kubernetes in Docker": a throwaway cluster made of containers, used by the CI |
 | **Kubernetes** | Platform that runs containers on a cluster of machines, restarts them and spreads traffic |
 | **Lint** | Static check of the code for errors and style issues, done here with ruff |
 | **Manifest** | YAML file describing a Kubernetes object, in `deploy/` and `tekton/` |
+| **ORAS** | Tool that stores and attaches files, such as an SBOM, next to an image in a registry |
 | **Pipeline, Task, PipelineRun** | Tekton objects: a Task is a step run in a pod, a Pipeline orders Tasks, a PipelineRun is one execution |
 | **Pod** | Smallest unit Kubernetes runs: one or more containers sharing a network address |
 | **PRD** | Product requirements document: the need, goals and measures of success, written before the code |
@@ -215,6 +235,7 @@ technical choice in an [architecture decision record](docs/adr/).
 | **REST API** | HTTP interface where URLs name resources and methods (`GET`, `POST`, `PUT`, `DELETE`) act on them |
 | **Rollout** | Gradual replacement of a Deployment's pods with a new version |
 | **ruff** | Fast Python linter |
+| **SBOM** | Software bill of materials: the list of every package an image contains, with versions |
 | **Secret** | Kubernetes object holding sensitive values such as passwords, given to pods as environment variables |
 | **Service** | Stable Kubernetes address that forwards traffic to the matching pods |
 | **Service account** | Identity used by pods, here by the Tekton tasks, when they call the Kubernetes API |
@@ -222,6 +243,7 @@ technical choice in an [architecture decision record](docs/adr/).
 | **SQLAlchemy** | Python library that maps the `Account` class to a database table |
 | **Talisman** | Flask extension that redirects to HTTPS and adds security headers |
 | **Tekton** | CI/CD system that runs inside Kubernetes: each pipeline step runs as a pod |
+| **Trivy** | Scanner that finds known vulnerabilities in an image and generates its SBOM |
 | **uv** | Fast Python package and project manager; installs the exact versions recorded in `uv.lock` |
 | **Workspace** | Tekton volume shared by the tasks of a pipeline, here holding the cloned code |
 
