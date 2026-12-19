@@ -12,7 +12,9 @@
 | [0008](0008-secrets-outside-git.md) | Create secrets at bootstrap, outside Git | Proposed |
 | [0009](0009-promote-by-pull-request.md) | Update `dev` automatically, promote to `prod` by pull request | Proposed |
 | [0010](0010-image-scanning-and-sbom.md) | Scan images with Trivy and publish an SBOM; defer signing | Proposed |
-| [0011](0011-tekton-after-gitops.md) | Keep Tekton as the in-cluster build path | Proposed |
+| [0011](0011-tekton-after-gitops.md) | Turn Tekton into an in-cluster check pipeline | Proposed, needs a decision |
 
 Format: context, decision, consequences, alternatives considered. A
-"retroactive" ADR records a decision already in the code.
+proposed ADR becomes accepted in the pull request that implements it, which
+adds an Implementation section. A "retroactive" ADR records a decision
+already in the code, so it has no Implementation section.

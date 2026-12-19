@@ -1,4 +1,4 @@
-# ADR 0011: Keep Tekton as the in-cluster build path
+# ADR 0011: Turn Tekton into an in-cluster check pipeline
 
 - **Status:** Proposed, needs the owner's decision
 - **Date:** 2026-12-19
@@ -6,25 +6,37 @@
 
 ## Context
 
-Once Argo CD deploys and GitHub Actions builds, the Tekton pipeline's deploy
-step overlaps with Argo CD. Two delivery paths that both deploy are
-confusing and can conflict over the same resources.
+Once GitHub Actions publishes images and Argo CD deploys them, the Tekton
+pipeline's build-and-deploy path conflicts with the other decisions:
+
+- Pushing to GHCR from the cluster needs a write credential there, while
+  [ADR 0008](0008-secrets-outside-git.md) allows only read-only ones.
+- Its images would skip the Trivy scan and the SBOM
+  ([ADR 0010](0010-image-scanning-and-sbom.md)).
+- It could publish the same commit tag as CI, breaking
+  [ADR 0005](0005-publish-images-to-ghcr.md).
+- Its deploy task overlaps with Argo CD.
 
 ## Decision
 
-Keep Tekton for what it does differently: building inside the cluster,
-without GitHub's runners. Its deploy task is removed; the pipeline ends by
-pushing the image, and deployment stays with Argo CD.
+Keep Tekton as a check pipeline that runs inside the cluster: clone, lint,
+test and build the image, without pushing or deploying. It shows that the
+project builds with Kubernetes-native tools and without GitHub's runners,
+but it publishes nothing.
 
 ## Consequences
 
-- One deployment path (Argo CD), two interchangeable build paths.
-- The repository still shows a Kubernetes-native pipeline.
-- The Tekton path stays manual unless Tekton Triggers is added.
+- One path publishes (GitHub Actions) and one deploys (Argo CD).
+- No write credential in the cluster.
+- The Tekton pipeline duplicates CI checks, which must be kept in sync.
+- It stays manual unless Tekton Triggers is added.
 
 ## Alternatives considered
 
-- **Retire Tekton:** simplest; removes duplicated logic but also the only
-  in-cluster build example.
+- **Retire Tekton:** simplest and removes the duplication, but also the only
+  Kubernetes-native pipeline in the repository.
+- **Full second build path:** Tekton pushes to GHCR with its own scan and SBOM
+  and a distinct tag prefix. Needs a write credential in the cluster and
+  duplicates the publishing logic.
 - **Make Tekton the main CI:** needs Tekton Triggers and a public endpoint for
   GitHub webhooks, which a local cluster does not have.

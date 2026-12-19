@@ -13,11 +13,16 @@ the same discussions come back.
 
 Each significant decision gets a short Markdown file in `docs/adr/`, numbered
 in order, with its context, the decision, its consequences and the
-alternatives considered. A decision starts as **Proposed**. It becomes
-**Accepted** in the pull request that implements it, which adds an
-**Implementation** section describing what was built and how it was tested.
-After that it is not edited, except to mark it **Superseded** by a later ADR. Product needs are described first in a
-PRD in `docs/prd/`.
+alternatives considered. Product needs are described first in a PRD in
+`docs/prd/`.
+
+- A decision starts as **Proposed**.
+- It becomes **Accepted** in the pull request that implements it. That pull
+  request adds an **Implementation** section describing what was built and
+  how it was tested.
+- A **retroactive** ADR records a decision already in the code. It is
+  accepted directly and needs no Implementation section.
+- An accepted ADR is not rewritten. A later ADR can mark it **Superseded**.
 
 ## Consequences
 
@@ -25,3 +30,10 @@ PRD in `docs/prd/`.
 - Reviewers can discuss a decision before code depends on it.
 - New contributors can learn why the project looks the way it does.
 - Writing an ADR takes time, so small or easily reversed choices do not get one.
+
+## Alternatives considered
+
+- **Pull request descriptions only:** the reasoning exists, but it is
+  scattered and hard to find once the pull request is closed.
+- **A wiki:** lives outside the repository, so it is not reviewed or versioned
+  with the code it describes.

@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-19
-- **PRD:** [0001](../prd/0001-continuous-delivery.md), N3
+- **PRD:** [0001](../prd/0001-continuous-delivery.md), F9 and N3
 
 ## Context
 
@@ -13,9 +13,14 @@ private.
 
 ## Decision
 
-The bootstrap command creates them in the cluster: random database
-passwords per environment, and the two read-only tokens taken from the
-environment of the person running it. Manifests only reference secrets by
+The bootstrap command creates them in the cluster:
+
+- a random database password per environment;
+- the image pull secret, from a classic token with only `read:packages`;
+- Argo CD's repository access, from a read-only deploy key.
+
+The token and the key are read from the environment of the person running
+the command. Manifests only reference secrets by
 name, so Argo CD never stores or displays their values.
 
 ## Consequences

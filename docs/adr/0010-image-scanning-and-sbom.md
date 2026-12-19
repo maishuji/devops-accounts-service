@@ -31,5 +31,5 @@ should be able to see what an image contains and verify where it came from.
 
 - **Fail on every high or critical issue:** blocks releases on issues nobody
   can fix yet.
-- **Signing with a stored key:** avoids the public log, but adds a private key
-  to protect and rotate.
+- **Signing with a stored key:** records no CI identity, and the upload to the
+  public log can be turned off, but adds a private key to protect and rotate.

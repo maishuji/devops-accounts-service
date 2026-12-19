@@ -25,7 +25,7 @@ runs where.
 
 ## Non-goals
 
-- A paid or public cloud cluster. Environments run in a local k3d cluster;
+- A paid or public cloud cluster. Environments run in a local kind cluster;
   the design must work unchanged on a managed cluster.
 - Canary or blue-green releases (possible follow-up with Argo Rollouts).
 - Database migrations, authentication and observability: separate PRDs.
@@ -49,10 +49,10 @@ runs where.
 | F2 | The image is scanned; a critical vulnerability with an available fix fails the build. |
 | F3 | An SBOM (list of the image contents) is produced for each pushed image. |
 | F4 | Manifests are organized as a Kustomize base with `dev` and `prod` overlays, each in its own namespace. |
-| F5 | Argo CD deploys each overlay and keeps the cluster in sync with Git: automatic sync for `dev`, sync of the merged promotion for `prod`. |
+| F5 | Argo CD deploys each overlay and keeps the cluster in sync with Git: `dev` follows `main`, `prod` follows the commit and image set by the last promotion. |
 | F6 | After each push to `main`, CI updates the `dev` image tag in Git. |
 | F7 | A manual workflow opens a pull request that copies the `dev` image tag to `prod`. |
-| F8 | After each sync, a smoke test (create, read, delete an account) runs in the cluster, and its failure marks the sync as failed. |
+| F8 | After each sync, a smoke test runs in the cluster and its failure marks the sync as failed: create, read and delete an account in `dev`, read-only checks in `prod`. |
 | F9 | One command bootstraps a local cluster with Argo CD, both environments and their database secrets. |
 | F10 | Dependabot proposes updates for Python packages, GitHub Actions and base images. |
 
@@ -62,7 +62,7 @@ runs where.
 |---|---|
 | N1 | Merge to `dev` running in under 10 minutes. |
 | N2 | Rollback by `git revert` of a promotion, effective in under 5 minutes. |
-| N3 | No secret value in Git; the registry and repository credentials are read-only and scoped. |
+| N3 | No secret value in Git; credentials given to the cluster are read-only. |
 | N4 | The CI on pull requests stays under 5 minutes. |
 | N5 | Every step works the same on a managed Kubernetes cluster, except the bootstrap command. |
 
@@ -76,8 +76,8 @@ runs where.
 
 ## Milestones
 
-Each milestone implements one ADR in one pull request, tested before merge.
-That pull request marks the ADR as accepted and documents how it was
+Each milestone is one pull request, tested before merge. Steps 1 to 7 each
+implement one ADR; that pull request marks the ADR as accepted and documents how it was
 implemented.
 
 | Step | ADR | Delivers |
@@ -93,10 +93,16 @@ implemented.
 
 ## Risks and constraints
 
-- **Private repository.** Until the repository is public, the cluster needs
-  a read-only token to pull images and Argo CD needs read access to the
-  repository. Both are created by the bootstrap command and never committed.
-  Going public removes both needs.
+- **Private repository.** Until the repository is public:
+  - the cluster needs a token to pull images. GHCR requires a classic token
+    with `read:packages`, which covers all of the owner's packages, not only
+    this one;
+  - Argo CD needs a read-only deploy key for the repository;
+  - required reviews cannot be enforced on a free plan, so reviewing
+    promotions is a convention.
+
+  The bootstrap command creates the credentials in the cluster and never
+  commits them. Going public removes all three constraints.
 - **Local cluster only.** The cluster pulls from GitHub, so no inbound access
   is needed, but environments exist only while the laptop runs.
 - **Commits by CI.** Updating the `dev` tag means CI writes to `main`; see

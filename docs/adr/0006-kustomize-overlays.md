@@ -14,13 +14,14 @@ their configuration while differing in namespace, replica count and image.
 
 Move the manifests to `deploy/base/` and add `deploy/overlays/dev` and
 `deploy/overlays/prod`. Each overlay sets its namespace, its replica count
-and its image tag through Kustomize's `images` field. CI, Tekton and Argo CD
-all deploy an overlay.
+and its image tag through Kustomize's `images` field. CI and Argo CD both
+deploy an overlay.
 
 ## Consequences
 
 - An environment's differences fit in one short file, easy to review.
-- Promotion becomes a one-line change of the image tag in `prod`.
+- Changes to the base apply to every environment; `prod` receives them only
+  through a promotion ([ADR 0007](0007-gitops-with-argo-cd.md)).
 - No templating language; Kustomize is built into `kubectl`.
 - The `sed` placeholder disappears.
 

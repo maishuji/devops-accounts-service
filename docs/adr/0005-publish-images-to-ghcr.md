@@ -21,7 +21,9 @@ changes once published.
 ## Consequences
 
 - Every running pod can be traced to one commit.
-- A tag is never reused, so a rollback restores exactly the previous image.
+- GHCR tags can be overwritten, so CI skips the push when the tag already
+  exists (for example when a run is retried). A rollback then restores
+  exactly the previous image.
 - The package starts private. Until it is made public, the cluster needs a
   read-only pull token (see [ADR 0008](0008-secrets-outside-git.md)).
 - Old images accumulate; a retention rule can be added later.

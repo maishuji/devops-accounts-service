@@ -5,7 +5,7 @@
 
 ## Context
 
-The project used `requirements.txt` files and pip. Versions of indirect
+The project used a `requirements.txt` file and pip. Versions of indirect
 dependencies were not recorded, so two installs could differ, and each tool
 (local setup, Docker, CI, Tekton) installed Python packages its own way.
 
