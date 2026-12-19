@@ -103,8 +103,9 @@ flowchart TB
 GitHub Actions checks each change. The image that passed the smoke test is
 scanned for known vulnerabilities and described by an SBOM
 ([ADR 0010](docs/adr/0010-image-scanning-and-sbom.md)). On `main`, it is
-published to GitHub Container Registry, tagged with its commit, and the SBOM
-is attached to it ([ADR 0005](docs/adr/0005-publish-images-to-ghcr.md)). Tekton runs the same steps inside a
+published to GitHub Container Registry, tagged with its commit
+([ADR 0005](docs/adr/0005-publish-images-to-ghcr.md)), and the SBOM is
+attached to it. Tekton runs the same steps inside a
 cluster and deploys there. Every Tekton task runs in its own pod and shares the
 cloned code through a workspace volume. Both paths, and a local deployment, use
 the same `deploy/deploy.sh`. The Tekton pipeline is started by hand for now;
@@ -162,7 +163,7 @@ echo "$TOKEN" | docker login ghcr.io -u <github-user> --password-stdin
 docker pull ghcr.io/maishuji/devops-accounts-service:<commit>
 ```
 
-Each published image has its SBOM attached in the registry. To list and
+Images published since ADR 0010 have their SBOM attached in the registry. To list and
 download it with [ORAS](https://oras.land), after the same login:
 
 ```bash

@@ -108,7 +108,8 @@ how it was implemented.
   in its own step.
 - **Local cluster only.** The cluster pulls from GitHub, so no inbound access
   is needed, but environments exist only while the laptop runs.
-- **Commits by CI.** Updating the `dev` tag means CI writes to `main`; see
+- **Changes by CI.** Updating the `dev` image tag means CI changes `main`,
+  which the ruleset allows only through a pull request; see
   [ADR 0009](../adr/0009-promote-by-pull-request.md).
 
 ## Open questions

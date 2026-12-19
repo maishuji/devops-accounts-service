@@ -59,19 +59,29 @@ Pull request: "ci: scan images and attach an SBOM (ADR 0010)".
   and without an available fix. The full JSON report and the SBOM are kept
   as the `sbom` artifact of each run.
 - **Gate:** `--severity CRITICAL --ignore-unfixed --exit-code 1`.
-- **SBOM on the image:** after a push, ORAS 1.5.0 attaches
-  `sbom.spdx.json` to the image digest, with the artifact type
-  `application/spdx+json`. It is attached only when the push happened, so a
-  retried run does not add duplicates.
+- **Vulnerabilities only:** Trivy runs with `--scanners vuln`, so the
+  summary table and the gate count the same findings.
+- **SBOM on the image:** on `main`, ORAS 1.5.0 asks the registry for the
+  image digest and attaches `sbom.spdx.json` to it, with the artifact type
+  `application/spdx+json`. It first checks whether an SBOM is already
+  attached, so a retried run repairs a failed attachment without adding
+  duplicates.
+- **Cache:** the vulnerability database is cached under a daily key.
 - **Findings fixed while implementing:** the first scan reported `uv` and an
   old `setuptools` bundled inside `pip`, both shipped in the runtime image
   without being used. The Dockerfile now mounts `uv` only during the
   dependency install and removes `pip`. The image went from 215 MB to
   175 MB, and the only remaining findings are Debian packages without a fix.
 
-Tested before merge: the three scan steps on the built image, locally and
-on the pull request (report, passing gate, SPDX SBOM listing 104 packages); the gate failing with exit code 1 on
-an older image with a fixable critical issue (zlib, CVE-2022-37434); ORAS
-attaching the SBOM to an image in a local registry and finding it again with
-`oras discover`; the new Dockerfile built with Docker and with Buildah. The
-attachment to GHCR itself runs only on `main` and is checked after merge.
+Tested before merge:
+
+- the three scan steps on the built image, locally and on the pull request:
+  report, passing gate, SPDX SBOM listing 104 packages;
+- the gate failing with exit code 1 on an older image with a fixable
+  critical issue (zlib, CVE-2022-37434);
+- in a local registry: resolving the digest, finding no SBOM, attaching it,
+  then finding exactly one with `oras discover`;
+- the new Dockerfile built with Docker and with Buildah.
+
+The attachment to GHCR itself runs only on `main` and is checked after
+merge.
