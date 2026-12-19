@@ -164,10 +164,16 @@ This is a demonstration, not a production service:
 - Tables are created at startup; there are no schema migrations.
 - The Tekton build step needs a privileged container for Buildah.
 
+## Documentation
+
+Planned work is described in [product requirements](docs/prd/) and each
+technical choice in an [architecture decision record](docs/adr/).
+
 ## Glossary
 
 | Term | Meaning |
 |---|---|
+| **ADR** | Architecture decision record: a short document explaining one technical choice and its alternatives |
 | **Buildah** | Tool that builds container images without a Docker daemon, so it can run inside a Kubernetes pod |
 | **CD (continuous delivery)** | Automatically taking a tested change to a running environment |
 | **CI (continuous integration)** | Automatically checking each change (lint, tests, build) before it is merged |
@@ -184,6 +190,7 @@ This is a demonstration, not a production service:
 | **Manifest** | YAML file describing a Kubernetes object, in `deploy/` and `tekton/` |
 | **Pipeline, Task, PipelineRun** | Tekton objects: a Task is a step run in a pod, a Pipeline orders Tasks, a PipelineRun is one execution |
 | **Pod** | Smallest unit Kubernetes runs: one or more containers sharing a network address |
+| **PRD** | Product requirements document: the need, goals and measures of success, written before the code |
 | **Probe** | Periodic check by Kubernetes: readiness decides when a pod receives traffic, liveness when to restart it |
 | **RBAC** | Kubernetes permissions: a Role lists allowed actions, a RoleBinding grants them to a service account |
 | **Registry** | Server that stores container images, such as GitHub Container Registry or Docker Hub |
