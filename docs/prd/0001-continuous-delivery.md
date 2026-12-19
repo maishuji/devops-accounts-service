@@ -51,7 +51,7 @@ runs where.
 | F4 | Manifests are organized as a Kustomize base with `dev` and `prod` overlays, each in its own namespace. |
 | F5 | Argo CD deploys each overlay and keeps the cluster in sync with Git: `dev` follows `main`, `prod` follows the commit and image set by the last promotion. |
 | F6 | After each push to `main`, CI updates the `dev` image tag in Git. |
-| F7 | A manual workflow opens a pull request that copies the `dev` image tag to `prod`. |
+| F7 | A manual workflow opens a pull request that sets `prod` to the commit and image currently running in `dev`. |
 | F8 | After each sync, a smoke test runs in the cluster and its failure marks the sync as failed: create, read and delete an account in `dev`, read-only checks in `prod`. |
 | F9 | One command bootstraps a local cluster with Argo CD, both environments and their database secrets. |
 | F10 | Dependabot proposes updates for Python packages, GitHub Actions and base images. |
@@ -77,8 +77,8 @@ runs where.
 ## Milestones
 
 Each milestone is one pull request, tested before merge. Steps 1 to 7 each
-implement one ADR; that pull request marks the ADR as accepted and documents how it was
-implemented.
+implement one ADR; that pull request marks the ADR as accepted and documents
+how it was implemented.
 
 | Step | ADR | Delivers |
 |---|---|---|

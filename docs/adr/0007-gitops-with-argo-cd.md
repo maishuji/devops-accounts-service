@@ -24,7 +24,9 @@ Install Argo CD in the cluster and declare its Applications in
   (`targetRevision`), with the image set in the Application. Changing that
   commit and image is what a promotion does
   ([ADR 0009](0009-promote-by-pull-request.md)). Changes to `main`, including
-  to the shared base, reach `prod` only through a promotion.
+  to the shared base, reach `prod` only through a promotion. Like `dev`, it
+  syncs automatically, prunes and self-heals, so drift is corrected in both
+  environments.
 - A `PostSync` hook Job runs a smoke test from inside the cluster. In `dev`
   it creates, reads and deletes a test account; in `prod` it is read-only
   (health and list), so no record is written. A failed hook marks the sync

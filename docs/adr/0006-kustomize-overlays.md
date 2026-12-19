@@ -14,8 +14,10 @@ their configuration while differing in namespace, replica count and image.
 
 Move the manifests to `deploy/base/` and add `deploy/overlays/dev` and
 `deploy/overlays/prod`. Each overlay sets its namespace, its replica count
-and its image tag through Kustomize's `images` field. CI and Argo CD both
-deploy an overlay.
+and its image through Kustomize's `images` field. For `prod`, the Argo CD
+Application overrides that image with the promoted one
+([ADR 0007](0007-gitops-with-argo-cd.md)). CI and Argo CD both deploy an
+overlay.
 
 ## Consequences
 
