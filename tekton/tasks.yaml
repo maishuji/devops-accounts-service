@@ -81,7 +81,7 @@ kind: Task
 metadata:
   name: deploy
 spec:
-  description: Deploy the image and wait for the rollout.
+  description: Deploy the image with the dev overlay into the pipeline's namespace.
   params:
     - name: image
   workspaces:
@@ -95,4 +95,6 @@ spec:
       script: |
         #!/bin/sh
         set -eu
-        ./deploy/deploy.sh "$IMAGE"
+        # The service account may only manage its own namespace (rbac.yaml).
+        NAMESPACE=$(cat /var/run/secrets/kubernetes.io/serviceaccount/namespace) \
+          ./deploy/deploy.sh dev "$IMAGE"

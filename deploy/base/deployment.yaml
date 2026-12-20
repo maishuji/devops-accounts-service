@@ -18,7 +18,7 @@ spec:
         runAsNonRoot: true
       containers:
         - name: accounts
-          image: IMAGE_NAME_HERE  # replaced by deploy/deploy.sh
+          image: accounts  # set by each overlay
           ports:
             - containerPort: 8080
           env:
