@@ -145,7 +145,8 @@ make secret deploy smoke   # dev overlay, with the image built above
 `make deploy` takes `OVERLAY=dev` or `OVERLAY=prod` and replaces the
 overlay's image with `IMAGE` (default `accounts:local`). Leave `IMAGE` empty
 to deploy the published image the overlay names; while the package is
-private, the cluster then needs a pull secret.
+private, that needs a pull secret referenced by the pods, which the bootstrap
+of [ADR 0008](docs/adr/0008-secrets-outside-git.md) will add.
 
 ```bash
 make manifests             # render and validate every overlay, no cluster needed

@@ -40,6 +40,7 @@ manifests: ## Render every overlay and validate it against the Kubernetes schema
 	done
 
 secret: ## Create the overlay's namespace and its database secret
+	@test -n "$(NAMESPACE)" || { echo "unknown overlay '$(OVERLAY)' and no NAMESPACE given" >&2; exit 1; }
 	kubectl create namespace $(NAMESPACE) --dry-run=client -o yaml | kubectl apply -f -
 	kubectl -n $(NAMESPACE) create secret generic postgresql \
 		--from-literal=database-name=accounts \

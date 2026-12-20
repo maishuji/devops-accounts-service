@@ -43,8 +43,9 @@ Pull request: "feat(deploy): describe environments with Kustomize overlays
   `deploy/overlays/dev` and `deploy/overlays/prod` set the namespace
   (`accounts-dev`, `accounts-prod`), the replica count (2 and 3) and the
   image, with the tag of the last published commit. Neither overlay creates
-  its namespace: `make secret` creates it with the database secret, and Argo
-  CD will do so later ([ADR 0007](0007-gitops-with-argo-cd.md)).
+  its namespace: `make secret` creates it with the database secret, and the
+  bootstrap command will do so later
+  ([ADR 0008](0008-secrets-outside-git.md)), before Argo CD syncs.
 - **One deploy script:** `deploy/deploy.sh OVERLAY [IMAGE]` writes a
   throwaway kustomization on top of the overlay to replace its image (for an
   image built locally or in CI) and, with `NAMESPACE`, its namespace. It
@@ -71,5 +72,7 @@ Tested before merge:
 
 Not run: the Tekton deploy task with the new script, because the local disk
 was too full for a test cluster. Its change is the script arguments and the
-namespace lookup.
+namespace lookup. Deploying the published image without an override is not
+tested either: it needs a pull secret referenced by the pods, which comes
+with [ADR 0008](0008-secrets-outside-git.md).
 
