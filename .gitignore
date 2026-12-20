@@ -116,3 +116,6 @@ ENV/
 
 # CI scan cache
 .trivy-cache/
+
+# Temporary kustomizations from deploy/deploy.sh
+deploy/.render.*/

@@ -36,6 +36,8 @@ jobs:
       - run: make install
       - run: make lint
       - run: make test
+      - name: Validate the Kubernetes manifests of every overlay
+        run: make manifests
 
   deploy:
     name: deploy to a temporary cluster
@@ -51,12 +53,13 @@ jobs:
         with:
           cluster_name: ci
       - run: kind load docker-image "$IMAGE" --name ci
-      - run: make secret deploy smoke
+      # The dev overlay, with the image built above instead of the published one.
+      - run: make secret deploy smoke OVERLAY=dev
       - name: Show cluster state on failure
         if: failure()
         run: |
-          kubectl get pods
-          kubectl logs -l app=accounts --tail=50 --prefix
+          kubectl -n accounts-dev get pods
+          kubectl -n accounts-dev logs -l app=accounts --tail=50 --prefix
       # Keep the exact image that passed the smoke test, for the publish job.
       - run: docker save "$IMAGE" | gzip > image.tar.gz
       - uses: actions/upload-artifact@v7

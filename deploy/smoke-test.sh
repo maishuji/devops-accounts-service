@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Creates, reads and deletes an account through the deployed service.
+# NAMESPACE selects the environment (default: the current namespace).
 set -euo pipefail
 
 port=18080
-kubectl port-forward service/accounts "$port:8080" >/dev/null &
+kubectl ${NAMESPACE:+-n "$NAMESPACE"} port-forward service/accounts "$port:8080" >/dev/null &
 trap 'kill $! 2>/dev/null' EXIT
 url="http://localhost:$port"
 curl -fsS --retry 10 --retry-delay 1 --retry-all-errors "$url/health"
