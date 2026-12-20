@@ -1,0 +1,13 @@
+# prod: changes only through a promotion pull request.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: accounts-prod
+resources:
+  - ../../base
+replicas:
+  - name: accounts
+    count: 3
+images:
+  - name: accounts
+    newName: ghcr.io/maishuji/devops-accounts-service
+    newTag: 49440ffc697e71952fddd50087ff7caed94788fd

@@ -1,0 +1,7 @@
+# Manifests shared by every environment (ADR 0006).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - postgres.yaml
+  - deployment.yaml
+  - service.yaml

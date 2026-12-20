@@ -17,7 +17,7 @@ Kubernetes, Tekton, Buildah.
 ```mermaid
 flowchart LR
   client([Client]) -->|"HTTP :8080<br/>(port-forward or in-cluster)"| svc[Service<br/>accounts]
-  subgraph app [Deployment accounts: 3 replicas]
+  subgraph app [Deployment accounts: 2 replicas in dev, 3 in prod]
     p1[Pod]
     p2[Pod]
     p3[Pod]
@@ -30,7 +30,7 @@ flowchart LR
   kubelet{{Kubelet}} -. "GET /health<br/>readiness and liveness" .-> app
 ```
 
-The `accounts` Service spreads requests over three identical pods. They read
+The `accounts` Service spreads requests over identical pods. They read
 the database credentials from a Kubernetes Secret, which is generated in the
 cluster and never stored in Git. There is no Ingress: the service is reached
 from inside the cluster or through `kubectl port-forward`.
@@ -139,11 +139,22 @@ On a local [kind](https://kind.sigs.k8s.io) cluster:
 ```bash
 kind create cluster
 make build && kind load docker-image accounts:local
-make secret deploy smoke
+make secret deploy smoke   # dev overlay, with the image built above
+```
+
+`make deploy` takes `OVERLAY=dev` or `OVERLAY=prod` and replaces the
+overlay's image with `IMAGE` (default `accounts:local`). Leave `IMAGE` empty
+to deploy the published image the overlay names; while the package is
+private, that needs a pull secret referenced by the pods, which the bootstrap
+of [ADR 0008](docs/adr/0008-secrets-outside-git.md) will add.
+
+```bash
+make manifests             # render and validate every overlay, no cluster needed
 ```
 
 With Tekton installed in the cluster and the database secret created
-(`make secret`), set the image registry in `tekton/run.yaml`, then:
+in the pipeline's namespace (`make secret NAMESPACE=<that namespace>`), set
+the image registry in `tekton/run.yaml`, then:
 
 ```bash
 kubectl apply -f tekton/rbac.yaml -f tekton/tasks.yaml -f tekton/pipeline.yaml
@@ -174,6 +185,21 @@ oras pull ghcr.io/maishuji/devops-accounts-service@<sbom digest from discover>
 The vulnerability summary of each build is on its GitHub Actions run page;
 the full report and the SBOM are also kept as the run's `sbom` artifact.
 A critical vulnerability with an available fix stops publication.
+
+## Environments
+
+```text
+deploy/
+├── base/                 shared: API Deployment and Service, demo database
+└── overlays/
+    ├── dev/              namespace accounts-dev, 2 replicas, image tag
+    └── prod/             namespace accounts-prod, 3 replicas, image tag
+```
+
+Each overlay is a short Kustomize file listing only what differs from the
+base ([ADR 0006](docs/adr/0006-kustomize-overlays.md)). Both name an image
+by its commit. CI validates both overlays against the Kubernetes schemas and
+deploys `dev` to its temporary cluster.
 
 ## Design choices
 
@@ -224,9 +250,12 @@ technical choice in an [architecture decision record](docs/adr/).
 | **Image tag** | Name of one version of an image, after the colon; here the full commit SHA |
 | **kind** | "Kubernetes in Docker": a throwaway cluster made of containers, used by the CI |
 | **Kubernetes** | Platform that runs containers on a cluster of machines, restarts them and spreads traffic |
+| **Kustomize** | Tool built into `kubectl` that combines a base set of manifests with per-environment changes |
 | **Lint** | Static check of the code for errors and style issues, done here with ruff |
 | **Manifest** | YAML file describing a Kubernetes object, in `deploy/` and `tekton/` |
+| **Namespace** | Named partition of a cluster; each environment has its own |
 | **ORAS** | Tool that stores and attaches files, such as an SBOM, next to an image in a registry |
+| **Overlay** | Kustomize directory that adapts the base for one environment |
 | **Pipeline, Task, PipelineRun** | Tekton objects: a Task is a step run in a pod, a Pipeline orders Tasks, a PipelineRun is one execution |
 | **Pod** | Smallest unit Kubernetes runs: one or more containers sharing a network address |
 | **PRD** | Product requirements document: the need, goals and measures of success, written before the code |
