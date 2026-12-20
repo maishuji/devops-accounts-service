@@ -9,14 +9,19 @@ overlay=${1:?usage: deploy/deploy.sh OVERLAY [IMAGE]}
 image=${2:-}
 cd "$(dirname "$0")"
 test -f "overlays/$overlay/kustomization.yaml" || { echo "unknown overlay: $overlay" >&2; exit 1; }
-namespace=${NAMESPACE:-$(sed -n 's/^namespace: *//p' "overlays/$overlay/kustomization.yaml")}
+# First value of a "key: value" line in the overlay, without trailing comment.
+field() {
+  sed -n "s/^ *$1: *\([^ #]*\).*/\1/p" "overlays/$overlay/kustomization.yaml" | head -n 1
+}
+namespace=${NAMESPACE:-$(field namespace)}
 # The overlay renames the "accounts" image, so an override must use that name.
-current=$(sed -n 's/^ *newName: *//p' "overlays/$overlay/kustomization.yaml")
+current=$(field newName)
 current=${current:-accounts}
 
 # Overrides go in a throwaway kustomization layered on top of the overlay.
 render=$(mktemp -d .render.XXXXXX)
 trap 'rm -rf "$render"' EXIT
+trap 'exit 130' INT TERM
 {
   echo "resources: [../overlays/$overlay]"
   echo "namespace: $namespace"
